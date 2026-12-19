@@ -2973,7 +2973,7 @@ public final class ViewsTest {
         startGoulash();
         assertNull(find("goveje meso, za golaž"));
         assertNotNull("so a step says what it takes", containing("500 g čebula · 30 g mast"));
-        assertTrue("to TalkBack as well", spoken(1).contains("\n500 g čebula, 30 g mast"));
+        assertTrue("to TalkBack as well", spoken(1).endsWith("\n800 g goveje meso, za golaž, 500 g čebula, 30 g mast"));
         assertNotNull(containing("Postrezi s polento"));
         shot("1-steps");
         assertReadable("1-steps");
