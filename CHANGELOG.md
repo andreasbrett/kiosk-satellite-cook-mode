@@ -2,7 +2,7 @@
 
 ## 0.6.0
 
-Every step on one page.
+Every step on one page. It has yet to be used by hand on a tablet: if something is hard to read or to hit on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
 
 - **Added** **Show the steps** under **Cooking**, for those who cook with the whole recipe in view. **All on one page** lists every step beside the ingredients, with its timers and photos. A touch on a step folds it to its number, as done, and another opens it again. **Next step** folds the step at hand and brings the next one into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes. One step at a time stays the default.
 - **Changed** a touch just above or below a timer in a step's words starts it too, as one just beside it did.
