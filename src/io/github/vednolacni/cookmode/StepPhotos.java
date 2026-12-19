@@ -16,7 +16,7 @@ import java.util.function.Function;
  * PhotoGrid has it. Every photo is shown whole, since what a crop would lose may be what the step is about, and several
  * share the room in a grid. There is nothing to tap: a floury hand has the swipes and Next, which work over a photo too.
  * A page with no photo is the words alone, in all the room, as it was before steps had photos. Without words these are one
- * step's photos in a list of steps, at the start of their line and no wider than photos of the usual shape need.
+ * step's photos in a list of steps, in rows that start where its words do.
  */
 final class StepPhotos extends ViewGroup {
     /** No page shows more photos than this. More would each be too small to tell anything from the stove. */
@@ -80,7 +80,6 @@ final class StepPhotos extends ViewGroup {
         int height = MeasureSpec.getSize(heightSpec);
         int count = photos.size();
         int width = MeasureSpec.getSize(widthSpec);
-        if (words == null) width = Math.min(width, PhotoGrid.inLine(count, height, parts.px(BETWEEN_DP)));
         setMeasuredDimension(width, height);
         boolean worded = worded();
         boolean fromRight = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
@@ -106,6 +105,7 @@ final class StepPhotos extends ViewGroup {
         int roomHeight = room[3] - room[1];
         int gap = parts.px(BETWEEN_DP);
         int columns = PhotoGrid.columns(count, roomWidth, roomHeight, gap);
+        int[][] listed = words == null ? PhotoGrid.inRows(sizes(), columns, roomWidth, roomHeight, gap) : null;
         for (int i = 0; i < count; i++) {
             int[] cell = PhotoGrid.cell(i, count, columns, roomWidth, roomHeight, gap);
             // As wide as its room, or as a wide photo would be in a low one. Read larger, it would only take memory.
@@ -113,6 +113,11 @@ final class StepPhotos extends ViewGroup {
             // Until it comes, and if it never does, the photo's whole room shows the sign that a picture belongs there.
             Drawable picture = photos.get(i).getDrawable();
             int[] fitted = picture == null ? cell : PhotoGrid.fit(cell, picture.getIntrinsicWidth(), picture.getIntrinsicHeight());
+            if (listed != null) {
+                fitted = listed[i];
+                // The photos of every step are in memory at once, so each is read no wider than it is shown.
+                wanted[i] = fitted[2] - fitted[0];
+            }
             // Where reading goes from right to left, the first photo is the one on the right.
             if (fromRight) fitted = PhotoGrid.mirrored(fitted, roomWidth);
             at[i] = new int[] {room[0] + fitted[0], room[1] + fitted[1], room[0] + fitted[2], room[1] + fitted[3]};
@@ -133,6 +138,16 @@ final class StepPhotos extends ViewGroup {
             // Not from within the layout: a picture that is here already goes into its view at once, which asks for another.
             post(() -> Parts.guard(this::ask));
         }
+    }
+
+    /** The photos' own widths and heights, with zeros for those that are not here. */
+    private int[][] sizes() {
+        int[][] sizes = new int[photos.size()][2];
+        for (int i = 0; i < sizes.length; i++) {
+            Drawable picture = photos.get(i).getDrawable();
+            if (picture != null) sizes[i] = new int[] {picture.getIntrinsicWidth(), picture.getIntrinsicHeight()};
+        }
+        return sizes;
     }
 
     private boolean worded() {

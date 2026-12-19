@@ -13,11 +13,6 @@ final class PhotoGrid {
         return Math.max(0, Math.min(width, height * 4 / 3));
     }
 
-    /** How wide a line of this many photos of the usual shape is at this height. */
-    static int inLine(int count, int height, int gap) {
-        return Math.max(0, count * (height * 4 / 3) + (count - 1) * gap);
-    }
-
     /** The width the photos take of a room they share with the words beside them: five parts in eleven. */
     static int besideWidth(int width, int gap) {
         return Math.max(0, (width - gap) * 5 / 11);
@@ -65,6 +60,40 @@ final class PhotoGrid {
         int left = indent + (index % columns) * (cellWidth + gap);
         int top = row * (cellHeight + gap);
         return new int[] {left, top, left + cellWidth, top + cellHeight};
+    }
+
+    /**
+     * Where photos go in a list, in which everything starts at one edge: in rows from that edge and from the top, the
+     * photos of a row equally high and each as wide as its shape makes it. A row too wide for the room is lower. sizes
+     * are the pictures' own widths and heights, or zeros for one that is not here yet, which has the usual shape until then.
+     */
+    static int[][] inRows(int[][] sizes, int columns, int width, int height, int gap) {
+        int count = sizes.length;
+        int rows = Math.max(1, (count + columns - 1) / columns);
+        int most = Math.max(0, (height - (rows - 1) * gap) / rows);
+        int[][] places = new int[count][];
+        int top = 0;
+        for (int from = 0; from < count; from += columns) {
+            int to = Math.min(count, from + columns);
+            double shapes = 0;
+            for (int i = from; i < to; i++) shapes += shape(sizes[i]);
+            double high = Math.min(most, Math.max(0, width - (to - from - 1) * gap) / shapes);
+            int bottom = top + Math.max(1, (int) Math.round(high));
+            double before = 0;
+            for (int i = from; i < to; i++) {
+                int left = (int) Math.round(high * before) + (i - from) * gap;
+                before += shape(sizes[i]);
+                int right = (int) Math.round(high * before) + (i - from) * gap;
+                places[i] = new int[] {left, top, Math.max(left + 1, right), bottom};
+            }
+            top = bottom + gap;
+        }
+        return places;
+    }
+
+    /** How many times as wide as it is high a picture of this size is. */
+    private static double shape(int[] size) {
+        return size[0] > 0 && size[1] > 0 ? (double) size[0] / size[1] : 4 / 3.0;
     }
 
     /** A picture as large as its room lets it be with none of it lost, in the middle of the room. */

@@ -87,8 +87,6 @@ public final class TextTest {
         // Beside the words on a tablet lying down, also with the ingredients open, and under them on one standing up.
         assert PhotoGrid.beside(1168, 516, 24, 12) && PhotoGrid.beside(796, 516, 24, 12) && !PhotoGrid.beside(688, 950, 24, 12) && !PhotoGrid.beside(700, 650, 24, 12);
         assert PhotoGrid.besideWidth(1168, 24) == 520 && PhotoGrid.underHeight(950, 12) == 469 && PhotoGrid.besideWidth(10, 24) == 0;
-        // Among all the steps, a step's photos take the width of a line of them and no more.
-        assert PhotoGrid.inLine(1, 210, 8) == 280 && PhotoGrid.inLine(2, 210, 8) == 568 && PhotoGrid.inLine(0, 210, 8) == 0;
         // One photo has the room. Two stand side by side in a wide room and one over the other in a tall one.
         assert PhotoGrid.columns(1, 520, 516, 8) == 1 && PhotoGrid.columns(2, 1000, 400, 8) == 2 && PhotoGrid.columns(2, 400, 1000, 8) == 1;
         assert PhotoGrid.columns(4, 800, 600, 8) == 2 && PhotoGrid.columns(6, 1200, 500, 8) == 3 && PhotoGrid.columns(0, 800, 600, 8) == 1;
@@ -102,6 +100,14 @@ public final class TextTest {
         assert Arrays.equals(PhotoGrid.fit(new int[] {0, 0, 520, 516}, 0, 0), new int[] {0, 0, 520, 516});
         int[] sliver = PhotoGrid.fit(new int[] {0, 0, 520, 516}, 10000, 1);
         assert sliver[2] - sliver[0] == 520 && sliver[3] - sliver[1] == 1;
+        // Among all the steps photos start where the words do: one that is wide, one not here yet, and a standing one beside a lying one.
+        assert places(new int[][] {{640, 400}}, 1, 665, 280).equals("0,0,448,280");
+        assert places(new int[][] {{0, 0}}, 1, 665, 280).equals("0,0,373,280");
+        assert places(new int[][] {{3000, 4000}, {4000, 3000}}, 2, 665, 280).equals("0,0,210,280 220,0,593,280");
+        // Two too wide for the room together are lower, and the row under a low one comes up to it.
+        assert places(new int[][] {{4000, 3000}, {4000, 3000}}, 2, 400, 280).equals("0,0,195,146 205,0,400,146");
+        assert places(new int[][] {{1600, 400}, {1600, 400}, {0, 0}}, 2, 410, 310).equals("0,0,200,50 210,0,410,50 0,60,200,210");
+        assert places(new int[][] {{10000, 1}}, 1, 500, 210).equals("0,0,500,1") && places(new int[0][], 1, 500, 210).isEmpty();
         // Where reading goes from right to left, the first of two in a row stands where the second did, and one in the middle stays there.
         assert Arrays.equals(PhotoGrid.mirrored(PhotoGrid.cell(0, 2, 2, 1000, 400, 8), 1000), PhotoGrid.cell(1, 2, 2, 1000, 400, 8));
         assert Arrays.equals(PhotoGrid.mirrored(PhotoGrid.cell(1, 2, 2, 1000, 400, 8), 1000), PhotoGrid.cell(0, 2, 2, 1000, 400, 8));
@@ -333,6 +339,16 @@ public final class TextTest {
         assert temperatures("Tourner le thermostat sur 200 °C.").equals(Arrays.asList("200 °C"));
         assert night("Laisser reposer jusqu’au lendemain.") && !night("Pendant ce temps, aucune nuit ne suffit.");
         assert temperatures("Four th. 6, 3 oeufs, 12 cm de large.").isEmpty();
+    }
+
+    /** The rows PhotoGrid puts photos of these sizes in, 10 apart, as left, top, right and bottom. */
+    private static String places(int[][] sizes, int columns, int width, int height) {
+        StringBuilder text = new StringBuilder();
+        for (int[] place : PhotoGrid.inRows(sizes, columns, width, height, 10)) {
+            if (text.length() > 0) text.append(' ');
+            text.append(place[0]).append(',').append(place[1]).append(',').append(place[2]).append(',').append(place[3]);
+        }
+        return text.toString();
     }
 
     private static boolean night(String text) {

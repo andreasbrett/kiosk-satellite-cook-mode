@@ -800,9 +800,8 @@ public final class ViewsTest {
         tap(find("Goveji golaž"));
         tap(find(s.startCooking));
         View before = find(s.nextStep);
-        layout(height, width);
-        idle();
-        layout(height, width);
+        turn();
+        assertEquals("the window stays turned", height, content.getWidth());
         View after = find(s.nextStep);
         assertNotNull(after);
         assertNotSame(before, after);
@@ -2253,6 +2252,15 @@ public final class ViewsTest {
         content.layout(0, 0, width, height);
     }
 
+    /** The tablet is turned. The window lays its view out by itself too, so it has to know the new size. */
+    private void turn() {
+        int width = content.getWidth();
+        int height = content.getHeight();
+        content.setLayoutParams(new FrameLayout.LayoutParams(height, width));
+        layout(height, width);
+        settle();
+    }
+
     private static boolean picturesPending(View view) {
         if (view instanceof ImageView) {
             Object tag = view.getTag();
@@ -2928,22 +2936,23 @@ public final class ViewsTest {
         // Opened again at the lower edge, a step comes whole into view.
         steps().scrollTo(0, 0);
         layout();
-        float[] at = frame(row(5));
+        float[] at = frame(row(4));
         assertTrue("it is in view while folded", at[3] <= frame(steps())[3]);
         tapAt(at[0] + theme.px(30), at[1] + theme.px(26));
-        assertEquals("1 2 3 4 6", folds());
+        assertEquals("1 2 3 5 6", folds());
         rest();
-        assertInView(row(5));
-        assertTrue("and no further than that", steps().getScrollY() < row(4).getTop());
+        assertTrue("opened, it did not fit where it was", steps().getScrollY() > 0);
+        assertInView(row(4));
+        assertTrue("and no further than that", steps().getScrollY() < row(3).getTop());
 
         // The first timer takes a row above the page, and the step at hand stays whole in view.
-        steps().scrollTo(0, row(5).getBottom() - steps().getHeight());
+        steps().scrollTo(0, row(4).getBottom() - steps().getHeight());
         layout();
         int room = steps().getHeight();
         cook.startTimer("Sauce", 600);
         rest();
         assertTrue("the timer has its row", steps().getHeight() < room);
-        assertInView(row(5));
+        assertInView(row(4));
 
         // A step someone scrolled to is left where it is.
         steps().scrollTo(0, 0);
@@ -3003,17 +3012,16 @@ public final class ViewsTest {
         cook.configure(onOnePage("English"));
         settle();
         assertNotNull(find("goveje meso, za golaž"));
-        int width = content.getWidth();
-        int height = content.getHeight();
         tap(circle(3));
-        for (int i = 0; i < 2; i++) {
-            layout(height, width);
-            idle();
-        }
+        turn();
         assertTrue("there is room for one of them, and the list was open", described(s.ingredients).isSelected());
         assertNull(steps());
         tap(described(s.ingredients));
         assertNull(find("goveje meso, za golaž"));
+        assertEquals("1 3", folds());
+        shot("turned");
+        turn();
+        assertNotNull("both again", find("goveje meso, za golaž"));
         assertEquals("1 3", folds());
     }
 
@@ -3050,24 +3058,43 @@ public final class ViewsTest {
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
     public void everyStepShowsItsPhotosUnderItsWords() {
         begin("all-photos", true, onOnePage("Slovenščina"));
-        kitchen.put(photographed(kitchen.pictures + "/31.png"));
+        String mark = String.valueOf(Recipe.PICTURE);
+        List<Recipe.Ingredient> onion = Collections.singletonList(new Recipe.Ingredient(false, 500, "g", "", "čebula", "", "", ""));
+        List<Recipe.Ingredient> none = Collections.emptyList();
+        // The second photo is one of a phone held upright, so its row has a narrow one and a wide one.
+        kitchen.put(new Recipe("1", "Goveji golaž", "", "", 4, "", 0, 0, "", "", Arrays.asList(
+            new Recipe.Step("", "Čebulo drobno nasekljaj in jo praži 10 minut, da lepo porumeni." + mark, Recipe.Format.MARKDOWN, onion, 0, Collections.singletonList(kitchen.pictures + "/31.png")),
+            new Recipe.Step("", "Dodaj meso in papriko." + mark + "\n\n" + mark, Recipe.Format.MARKDOWN, none, 0, Arrays.asList(kitchen.pictures + "/906.jpg", kitchen.pictures + "/33.png")),
+            new Recipe.Step("", mark, Recipe.Format.MARKDOWN, none, 0, Collections.singletonList(kitchen.pictures + "/34.png")))));
         startGoulash();
         settle();
         List<ImageView> photos = stepPhotos();
         assertEquals(4, photos.size());
         for (ImageView photo : photos) {
             reveal(photo);
-            assertWholePhoto(photo, 640, 400);
+            if (photo == photos.get(1)) assertWholePhoto(photo, 400, 640);
+            else assertWholePhoto(photo, 640, 400);
         }
         steps().scrollTo(0, 0);
         layout();
-        TextView words = containing("Čebulo drobno");
-        assertTrue("under the words", frame(photos.get(0))[1] >= frame(words)[3] - 1);
-        assertEquals("from where they begin", frame(words)[0], frame(photos.get(0))[0], 2);
-        assertTrue("two stand side by side", frame(photos.get(1))[2] <= frame(photos.get(2))[0]);
-        assertEquals(frame(photos.get(1))[1], frame(photos.get(2))[1], 1);
+        float[] words = frame(containing("Čebulo drobno"));
+        float[] first = frame(photos.get(0));
+        assertEquals("right under the words", words[3], first[1], 1);
+        assertEquals("from where they begin", words[0], first[0], 1);
+        float[] upright = frame(photos.get(1));
+        float[] beside = frame(photos.get(2));
+        assertEquals("a narrow one starts there too", words[0], upright[0], 1);
+        assertEquals("and the next stands beside it", upright[2] + theme.px(8), beside[0], 1);
+        assertEquals(upright[1], beside[1], 1);
+        assertEquals("equally high", upright[3], beside[3], 1);
+        assertTrue("inside the list", beside[2] <= frame(steps())[2]);
         assertTrue("the top ones come first", picturesAsked.indexOf("31") < picturesAsked.indexOf("34"));
+        for (String number : new String[] {"31", "906", "33", "34"}) assertEquals("each is fetched once", 1, Collections.frequency(picturesAsked, number));
         shot("steps");
+        steps().scrollTo(0, row(2).getTop());
+        shot("two");
+        steps().scrollTo(0, 0);
+        layout();
         tap(photos.get(0));
         assertEquals("a photo is part of its step", "1", folds());
         assertEquals(3, stepPhotos().size());

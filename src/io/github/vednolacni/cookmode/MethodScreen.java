@@ -244,7 +244,7 @@ final class MethodScreen implements Screen {
             if (!step.pictures.isEmpty()) {
                 StepPhotos photos = new StepPhotos(parts, images, actions::imageHeaders, null);
                 photos.show(step.pictures);
-                LinearLayout.LayoutParams photosAt = new LinearLayout.LayoutParams(Parts.WRAP, Math.min(parts.px(PHOTOS_MOST_DP), height * PHOTOS_SHARE_PERCENT / 100));
+                LinearLayout.LayoutParams photosAt = new LinearLayout.LayoutParams(Parts.MATCH, Math.min(parts.px(PHOTOS_MOST_DP), height * PHOTOS_SHARE_PERCENT / 100));
                 photosAt.bottomMargin = parts.px(WORDS_REACH_DP);
                 body.addView(photos, photosAt);
             }
