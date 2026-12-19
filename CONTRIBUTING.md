@@ -99,7 +99,7 @@ A new suite also goes into the list in `tools/test.py`.
 - **One server.** Requests go through `Http` and a `RecipeSource`, on the plugin's own network thread, to the server in the settings. The token goes to that server and nowhere else: not to another host a picture lives on, not into a log, a message or an entity.
 - **Old tablets.** Some kiosks have 2 GB of memory and Android 8.1. Decode a picture no larger than it is shown, and keep nothing large.
 - **A kitchen.** Touch targets of at least 48 dp, text that reads from the stove, nothing that needs two taps with a wet finger, a label for TalkBack on every icon.
-- **The Kiosk Satellite it needs.** Raising `minAppVersion` leaves kiosks behind. Ask at run time whether a newer feature is there, and keep a way without it.
+- **The Kiosk Satellite it needs.** Raising `minAppVersion` leaves kiosks behind. Ask at run time whether a newer feature is there, and keep a way without it. Only what the manifest itself declares cannot be asked for, which is how the cards for native dashboards raised it.
 - **Comments say why**, in plain sentences, like the ones around them.
 - **`sdk/` and `tools/` are the template's.** They stay as they are, except for the test list in `tools/test.py`.
 

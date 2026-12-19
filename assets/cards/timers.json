@@ -1,0 +1,133 @@
+{
+  "type": "box",
+  "padding": "=size.pad",
+  "tap": {"action": "navigate", "navigation_path": "ks://plugin/cook-mode/openCookMode"},
+  "let": {
+    "list": "=data.timers.list ?? []",
+    "tick": "=data.timers.running == true || data.timers.ringing == true ? now.second : 0"
+  },
+  "child": {
+    "type": "column",
+    "align": "stretch",
+    "gap": "=size.gap",
+    "children": [
+      {
+        "type": "row",
+        "fill": true,
+        "gap": "=size.gap",
+        "children": [
+          {
+            "type": "icon",
+            "icon": "=data.timers.ringing == true ? 'mdi:bell-ring' : 'mdi:timer-outline'",
+            "size": "=size.name * 1.3",
+            "color": "=len(list) > 0 ? skin.primary : skin.muted"
+          },
+          {
+            "type": "text",
+            "flex": 1,
+            "text": "=data.words.timers ?? 'Timers'",
+            "size": "=size.state",
+            "weight": "semibold",
+            "color": "skin.muted"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "visible": "=len(list) == 0",
+        "text": "=data.timers == null ? 'Cook Mode is not running.' : (data.words.no_timers ?? 'No timers.')",
+        "size": "=size.name",
+        "color": "skin.muted",
+        "max_lines": 2
+      },
+      {
+        "type": "repeat",
+        "items": "=list",
+        "as": "t",
+        "gap": "=size.gap * 1.5",
+        "template": {
+          "type": "column",
+          "align": "stretch",
+          "gap": "=size.gap * 0.75",
+          "let": {
+            "ringing": "=t.state == 'ringing'",
+            "left": "=t.state == 'running' ? max(0, ceil((t.ends - now.ms) / 1000)) : (t.left ?? 0)",
+            "clock": "=left >= 3600 ? floor(left / 3600) + ':' + pad(floor(left % 3600 / 60), 2) + ':' + pad(left % 60, 2) : floor(left / 60) + ':' + pad(left % 60, 2)"
+          },
+          "children": [
+            {
+              "type": "row",
+              "fill": true,
+              "gap": "=size.gap * 1.5",
+              "children": [
+                {
+                  "type": "column",
+                  "flex": 1,
+                  "align": "start",
+                  "children": [
+                    {"type": "text", "text": "=t.label", "size": "=size.name", "weight": "medium", "max_lines": 2},
+                    {
+                      "type": "text",
+                      "visible": "=t.state == 'paused'",
+                      "text": "=data.words.paused ?? 'Paused'",
+                      "size": "=size.state",
+                      "color": "skin.muted"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "=ringing ? (data.words.time_up ?? 'Time is up') : clock",
+                  "size": "=size.title",
+                  "weight": "semibold",
+                  "color": "=ringing ? skin.primary : t.state == 'paused' ? skin.muted : skin.text",
+                  "opacity": "=ringing && tick % 2 == 1 ? 0.55 : 1"
+                }
+              ]
+            },
+            {
+              "type": "progress",
+              "visible": "=!ringing && t.total > 0",
+              "value": "=clamp(1 - left / t.total, 0, 1)",
+              "height": 3,
+              "color": "=t.state == 'paused' ? skin.muted : skin.primary"
+            },
+            {
+              "type": "row",
+              "visible": "=ringing",
+              "gap": "=size.gap",
+              "children": [
+                {
+                  "type": "box",
+                  "height": "=size.feature",
+                  "padding": "=[0, size.pad]",
+                  "align": "center",
+                  "radius": 999,
+                  "fill": "=alpha(skin.primary, 0.18)",
+                  "tap": {"action": "navigate", "navigation_path": "='ks://plugin/cook-mode/stopAlarm/dismiss/' + t.id"},
+                  "child": {
+                    "type": "text",
+                    "text": "=data.words.stop ?? 'Stop'",
+                    "size": "=size.name",
+                    "weight": "semibold",
+                    "color": "skin.primary"
+                  }
+                },
+                {
+                  "type": "box",
+                  "height": "=size.feature",
+                  "padding": "=[0, size.pad]",
+                  "align": "center",
+                  "radius": 999,
+                  "fill": "=alpha(skin.primary, 0.18)",
+                  "tap": {"action": "navigate", "navigation_path": "='ks://plugin/cook-mode/addMinute/' + t.id"},
+                  "child": {"type": "text", "text": "+1 min", "size": "=size.name", "weight": "semibold", "color": "skin.primary"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

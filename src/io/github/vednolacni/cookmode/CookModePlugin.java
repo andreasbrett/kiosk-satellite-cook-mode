@@ -40,7 +40,7 @@ public final class CookModePlugin implements KioskPlugin {
     }
 
     @Override public void execute(String command, Map<String, Object> arguments) {
-        guarded(() -> cook.execute(command));
+        guarded(() -> cook.execute(command, Cook.linkArguments(arguments)));
     }
 
     @Override public void onEvent(String event, Map<String, Object> payload) {

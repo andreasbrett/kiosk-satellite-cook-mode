@@ -26,6 +26,7 @@ Tandoor Recipes, Norish and Mealie are supported. KitchenOwl and Grocy fit the s
 - **A screen that stays on.** The screensaver holds back while a recipe is up, until nobody has touched the tablet for as long as you choose, so a forgotten recipe does not keep it on all night.
 - **Hands-free.** Next step, Previous step, Read step, Start the step's timer, One more minute and Stop the alarm are plugin actions for claps, corner taps and Show fingers. A ringing timer takes the first such command and only goes quiet, so a false clap cannot wipe what ended. The next one clears it. One more minute is the exception: it starts the timer again for a minute.
 - **Finish.** After the last step it can add the meal to Tandoor's cook log, or make today the recipe's last made day in Mealie. Norish keeps none.
+- **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe in the panel. With Compass navigation that puts today's meals one swipe away. See [Cards on a native dashboard](#cards-on-a-native-dashboard).
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
 
 English, Slovenian and French, including Slovenian's four plural forms and the decimal commas of both. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
@@ -40,7 +41,7 @@ English, Slovenian and French, including Slovenian's four plural forms and the d
 
 ## Installation
 
-Needs Kiosk Satellite **2026.10.42** or newer. From 2026.10.40 on, Kiosk Satellite shows the requirement before it installs or updates, and keeps running the version of Cook Mode it has. Older releases do not check it, so update Kiosk Satellite first.
+Needs Kiosk Satellite **2026.12.22** or newer, since the cards for native dashboards came. From 2026.10.40 on, Kiosk Satellite shows the requirement before it installs or updates, and keeps running the version of Cook Mode it has. Older releases do not check it, so update Kiosk Satellite first.
 
 ### Install in Kiosk Satellite
 
@@ -191,12 +192,37 @@ So an automation can dim the kitchen light when a timer rings, or show today's m
 
 Kiosk Mode's exit gesture of several fast taps counts taps anywhere, also on the search keys, so fast typing can trigger it. Its variant that holds the last tap avoids this. The servings and timer buttons repeat while held, so they need no fast taps.
 
+## Cards on a native dashboard
+
+Cook Mode brings three cards to Kiosk Satellite's native dashboards, under **Information** in **Add card**:
+
+| Card | What it shows | Its settings |
+| --- | --- | --- |
+| Meal plan | Today's meals with their pictures, meal types and times, or what is in the way of knowing them. A tap on a meal opens its recipe in the panel, at the servings planned. A note on the plan searches for its words, unless a recipe is open. | **Days**, 1 to 14: today and the days after it that have meals, as far as **Days of the meal plan** reads. **Pictures**. |
+| Cooking now | The recipe being cooked, which step it is at, and the step's words. A tap opens the panel at that step. | **Lines of the step**, 1 to 12. |
+| Cooking timers | Every timer, counting down. One that rings has its own **Stop**, which clears it, and **+1 min**. | |
+
+A tap anywhere else on a card opens the panel over the dashboard. What the cards say is in the panel's language. Each card is as tall as what it shows, with **Fit to content** under **Size**.
+
+**Start from template** under **Settings > Native Dashboards** has **Kitchen**, listed with Cook Mode's name: the meal plan beside a clock, the recipe being cooked and the timers. Change it as you like afterwards. With **Compass** navigation a native dashboard can be one of the views under **Settings > Navigation**, so today's meals are one swipe away and a recipe one tap more.
+
+Norish's pictures need the API key, which a card does not have, so with Norish the Meal plan card shows a sign in their place.
+
+Any other card of a dashboard can lead to Cook Mode too, with one of these as the navigation path of its tap action. Open an action on the plugin's page to copy its own link from **Dashboard link**.
+
+| Link | What it does |
+| --- | --- |
+| `ks://plugin/cook-mode/openCookMode` | Opens the panel where it was left. |
+| `ks://plugin/cook-mode/openCookMode/cooking` | Opens the panel at the step being cooked. With nothing being cooked it only opens. |
+| `ks://plugin/cook-mode/stopAlarm/dismiss` | Clears every timer that rings, at once. `stopAlarm` alone silences first, as a clap does. |
+
 ## Where data goes
 
 - **Your recipe server.** The plugin calls the address in **Server address** with your token or key, to read the meal plan and recipes and, unless **Record the meal in Tandoor or Mealie** is **Never**, to record with Tandoor what you opened and cooked, and with Mealie the day a recipe was last made. Mealie passes that on to the household's notifiers and webhooks, as it does when the day is set in its own app, so a notifier or an automation listening for it hears of each meal recorded here. Norish's health check and Mealie's version, which Test connection asks first, get no key or token. The token or key never goes to any other host: a redirect to another host is not followed, nor to another port unless it goes from http up to https on the same host, nor from https back to http, and a next-page link from another host is rewritten to your server. With Fleet Management, Kiosk Satellite copies it to other kiosks only if a profile includes **Plugin secrets**. Plugin settings are not part of a configuration export, so a replaced tablet needs it again.
 - **Pictures.** They load from wherever the app says they are, which can be S3 storage if you set that up in Tandoor. Each is fetched once and kept in a folder of Kiosk Satellite's cache on the tablet, at most 48 MB unless the pictures the panel shows take more, which Android may empty. Tandoor's signed S3 links change with every answer, so those are fetched each time and not kept. One the server says does not exist is not asked for again for a quarter of an hour, and one the tablet cannot show, such as AVIF before Android 12 or one over 8 MB, not until the plugin starts again. Tandoor's media is public, so the token is not sent with them. Norish's pictures need the key, so it goes with the pictures on your Norish server, under its base path, and with no others. While Norish has asked the plugin to wait, the pictures the tablet does not have yet wait too. Mealie's pictures are public, so the token is not sent with them. A replaced picture in Mealie keeps its address, so the plugin names each one by the key Mealie gives it, after a `#` that never reaches the server, and fetches a new picture once more. The photos in a Mealie step are files of a recipe on your Mealie server, and only those are fetched, whatever address the step's words give for them: a picture a step links from anywhere else is neither fetched nor shown. They are named by when the recipe was last saved, after the same `#`, so they are fetched again after the recipe changes.
 - **Home Assistant.** Only with the Home Assistant voice: the text of a step or the ingredient list goes through Kiosk Satellite's own connection to the kiosk's announce action, and on to whichever text-to-speech engine you chose, which may be a cloud service. The plugin never sees your Home Assistant token.
 - **ESPHome entities.** With them on, the recipe, the step, the timers and today's meals go to Home Assistant.
+- **Cards on a native dashboard.** What the cards show goes to Kiosk Satellite on the same tablet: the meals of the days ahead, the recipe and step being cooked and the timers. Kiosk Satellite keeps it only while the plugin runs. A meal's picture is loaded by Kiosk Satellite itself, from the address the recipe app gave, with no token or key sent along. An address that needs the key, as Norish's do, is never given to a card.
 - **The tablet.** With the tablet voice, Android's text-to-speech engine reads the step. Which engine that is, and what it does with the text, is up to the tablet. The **Saved session** setting holds the recipe's id and name, the servings, the step and the timers, in Kiosk Satellite's settings. It never holds the token. It is stored as a secret, so Fleet Management leaves it out unless a profile includes **Plugin secrets**. With Plugin secrets the leader's value replaces each follower's, so a follower's session does not survive a restart and every step syncs the fleet: keep Cook Mode out of such a profile, or turn Plugin secrets off in it and type the token on each kiosk.
 - Nothing is sent anywhere else, and there is no telemetry.
 
@@ -211,12 +237,13 @@ Reports, translations and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUT
 <details>
 <summary>How it is built, tested and released</summary>
 
-The plugin is built from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). `sdk/` and `tools/` are the template's, unchanged except for the test list in `tools/test.py`.
+The plugin is built from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). `sdk/` and `tools/` are the template's, unchanged except for the test list in `tools/test.py`. `sdk/` is the template's of December 2026, at its commit `c5ea04f`, which has the cards. `tools/` are the ones the plugin started from.
 
 | Path | What it holds |
 | --- | --- |
 | `src/io/github/vednolacni/cookmode/` | `CookModePlugin` is the entry class. `Cook` is the controller, with no Android in it. `RecipeSource` is what a recipe app must offer, and `TandoorSource`, `NorishSource` and `MealieSource` are the three so far. `AndroidUi`, `CookView` and the `*Screen` classes are the views. |
-| `tests/io/github/vednolacni/cookmode/` | Tests that run without a device, including against local HTTP servers that answer like Tandoor, Norish and Mealie. |
+| `assets/cards/`, `assets/templates/` | The templates of the three cards for native dashboards, which Kiosk Satellite draws, and the Kitchen dashboard to start from. `CardData` makes what the cards read. |
+| `tests/io/github/vednolacni/cookmode/` | Tests that run without a device, including against local HTTP servers that answer like Tandoor, Norish and Mealie. Nothing here can draw a card, so `ManifestTest` reads each template by name against what the plugin publishes. |
 | `tests-views/` | The real views under Robolectric, with real drawing, touched the way a finger touches them through the whole of cooking, on the screens the kiosks have, down to Android 8.1. The **Views** workflow saves a screenshot of every page. |
 | `docs/DESIGN.md` | How it fits together, what a real cook mode needs, how other recipe apps map, and what comes next. |
 

@@ -78,6 +78,64 @@ public final class CookTest {
         public void showWindow(String title, String message, String buttonLabel) {}
         public void hideWindow() {}
         public void log(String message) {}
+        /** What the cards on a native dashboard read, as KS keeps it for the session. */
+        final Map<String, Map<String, Object>> cards = new LinkedHashMap<>();
+        /** Each change KS took, by its key. */
+        final List<String> cardChanges = new ArrayList<>();
+        /** What KS throws at a change, as an older release does, or one that has had too many in its second. */
+        RuntimeException cardsThrow;
+        int cardsRefused;
+        private long cardSecond = -2_000;
+        private int cardSecondChanges;
+        public void publishCardData(String key, Map<String, Object> data) {
+            if (cardsThrow != null) {
+                cardsRefused++;
+                throw cardsThrow;
+            }
+            // KS's own limits, so that data it would refuse fails here: 16 keys, 64 KB for them all, ten changes a second.
+            assert key.matches("[a-z][a-z0-9_]{0,39}") && (cards.containsKey(key) || cards.size() < 16) : key;
+            int size = cardSize(data, 0);
+            for (Map.Entry<String, Map<String, Object>> other : cards.entrySet()) if (!other.getKey().equals(key)) size += cardSize(other.getValue(), 0);
+            assert size <= 65_536 : key + " makes " + size;
+            long now = clock.millis();
+            if (now - cardSecond >= 1_000) {
+                cardSecond = now;
+                cardSecondChanges = 0;
+            }
+            assert ++cardSecondChanges <= 10 : "KS takes ten changes of card data a second";
+            cards.put(key, data);
+            cardChanges.add(key);
+        }
+        public void removeCardData(String key) { cards.remove(key); }
+        /** A value's size as KS counts it, with KS's rules for what a value may be. */
+        static int cardSize(Object value, int depth) {
+            assert depth <= 8 : "Card data is nested too deeply";
+            int size = 4;
+            if (value == null || value instanceof Boolean) return size;
+            if (value instanceof Number) {
+                double number = ((Number) value).doubleValue();
+                assert !Double.isNaN(number) && !Double.isInfinite(number);
+                return size + 8;
+            }
+            if (value instanceof String) {
+                assert ((String) value).length() <= 4096 : value;
+                return size + ((String) value).length();
+            }
+            if (value instanceof Map) {
+                assert ((Map<?, ?>) value).size() <= 256;
+                for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+                    assert entry.getKey() instanceof String && ((String) entry.getKey()).length() <= 64 : entry.getKey();
+                    size += ((String) entry.getKey()).length() + cardSize(entry.getValue(), depth + 1);
+                }
+                return size;
+            }
+            if (value instanceof List) {
+                assert ((List<?>) value).size() <= 4096;
+                for (Object item : (List<?>) value) size += cardSize(item, depth + 1);
+                return size;
+            }
+            throw new AssertionError("Card data holds only maps, lists, text, numbers, booleans and null: " + value.getClass());
+        }
         int count(String command) {
             int count = 0;
             for (String name : commands) if (name.equals(command)) count++;
@@ -162,7 +220,9 @@ public final class CookTest {
         public Recipe recipe(String id) throws SourceException { calls.add("recipe " + id); if (fail != null) throw fail; return recipe; }
         public void viewed(String id) { calls.add("viewed " + id); }
         public void cooked(String id, double servings) throws SourceException { calls.add("cooked " + id + " " + servings); if (fail != null) throw fail; }
-        public Map<String, String> imageHeaders(String url) { return Collections.emptyMap(); }
+        /** What a picture needs sent along. Tandoor's and Mealie's need nothing, Norish's its key. */
+        Map<String, String> headers = Collections.emptyMap();
+        public Map<String, String> imageHeaders(String url) { return headers; }
         LocalDate reach = LocalDate.MAX;
         LocalDate reachFrom;
         public LocalDate planReach(LocalDate serverDay) { reachFrom = serverDay; return reach; }
@@ -266,7 +326,454 @@ public final class CookTest {
         clockBehind();
         longRest();
         norish();
+        cards();
         System.out.println("CookTest passed");
+    }
+
+    static Map<String, Object> card(String key) {
+        return host.cards.get(key);
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> rows(Object list) {
+        return (List<Map<String, Object>>) list;
+    }
+
+    static Map<String, Object> day(int index) {
+        return rows(card("plan").get("days")).get(index);
+    }
+
+    static List<Map<String, Object>> meals(int day) {
+        return rows(day(day).get("meals"));
+    }
+
+    static List<Map<String, Object>> timerRows() {
+        return rows(card("timers").get("list"));
+    }
+
+    /** The changes of card data held back since the last ones go out. */
+    static void cardsOut() {
+        if (ui.posted(Cook.CARDS_GAP_MS)) ui.run(Cook.CARDS_GAP_MS);
+    }
+
+    static int recipeReads() {
+        int count = 0;
+        for (String call : source.calls) if (call.startsWith("recipe ")) count++;
+        return count;
+    }
+
+    /** The cards on a native dashboard: what they read, how often it goes out, and what their links do. */
+    static void cards() {
+        fresh(settings());
+        // From the start each card has something to draw: the words, a day that is loading, nothing cooking and no timers.
+        assert host.subscriptions.contains("dashboard.cards");
+        assert host.cardChanges.equals(Arrays.asList("words", "plan", "cooking", "timers")) : host.cardChanges;
+        assert "Timers".equals(card("words").get("timers")) && "Nothing is cooking.".equals(card("words").get("idle")) : card("words");
+        assert "Today".equals(day(0).get("label")) && Integer.valueOf(0).equals(day(0).get("offset")) && meals(0).isEmpty() : day(0);
+        assert Strings.ENGLISH.loading.equals(day(0).get("note")) : day(0);
+        assert Boolean.FALSE.equals(card("cooking").get("active")) && card("cooking").size() == 1 : card("cooking");
+        assert Integer.valueOf(0).equals(card("timers").get("count")) && timerRows().isEmpty() : card("timers");
+        assert Boolean.FALSE.equals(card("timers").get("running")) && Boolean.FALSE.equals(card("timers").get("ringing"));
+
+        // The plan comes in the same moment and goes out with whatever else that moment changes, as its own key only.
+        net.runAll();
+        assert ui.posted(Cook.CARDS_GAP_MS) && meals(0).isEmpty();
+        int changes = host.cardChanges.size();
+        ui.run(Cook.CARDS_GAP_MS);
+        assert host.cardChanges.subList(changes, host.cardChanges.size()).equals(Collections.singletonList("plan")) : host.cardChanges;
+        assert rows(card("plan").get("days")).size() == 1 && meals(0).size() == 2 && "".equals(day(0).get("note")) : card("plan");
+        Map<String, Object> pancakes = meals(0).get(0);
+        assert "Pancakes".equals(pancakes.get("title")) && "Lunch".equals(pancakes.get("slot")) && "30 min".equals(pancakes.get("time")) && "1".equals(pancakes.get("id")) : pancakes;
+        assert !pancakes.containsKey("image") && !pancakes.containsKey("color") : pancakes;
+        // Nothing changed is nothing sent, however often the state is told.
+        clock.seconds(5);
+        changes = host.cardChanges.size();
+        cook.execute("openCookMode");
+        net.runAll();
+        cook.close();
+        cardsOut();
+        assert host.cardChanges.size() == changes : host.cardChanges;
+        // With nothing being cooked, the link of the card that says so only opens the panel.
+        clock.seconds(1);
+        cook.execute("openCookMode", Collections.singletonList("cooking"));
+        assert host.overlays.containsKey(Cook.MAIN) && ui.model.page == Model.Page.HOME : ui.model.page;
+        cook.close();
+
+        // A tap on a meal opens the panel at its recipe, with the servings planned.
+        clock.seconds(1);
+        cook.execute("openCookMode", Arrays.asList("meal", "1"));
+        assert host.overlays.containsKey(Cook.MAIN) && ui.model.page == Model.Page.RECIPE && "Pancakes".equals(ui.model.recipeName);
+        net.runAll();
+        assert recipeReads() == 1 && ui.model.recipe != null && ui.model.servings == 2 : source.calls;
+        // Only a meal of the plan in hand counts. Whatever else a link says, the panel just opens where it was.
+        for (List<String> other : Arrays.asList(Arrays.asList("meal", "9"), Arrays.asList("recipe", "8"), Collections.singletonList("meal"), Arrays.asList("meal", "1", "more"), Arrays.asList("meal", ""),
+            Collections.singletonList("cooking"), Arrays.asList("cooking", "more"))) {
+            cook.close();
+            clock.seconds(1);
+            cook.execute("openCookMode", other);
+            net.runAll();
+            assert host.overlays.containsKey(Cook.MAIN) && ui.model.page == Model.Page.RECIPE && recipeReads() == 1 : other + " " + source.calls;
+        }
+        // A note has no recipe, and its search belongs to the first page: it does not pull the cook from a recipe.
+        cook.close();
+        clock.seconds(1);
+        cook.execute("openCookMode", Arrays.asList("meal", "2"));
+        net.runAll();
+        assert ui.model.page == Model.Page.RECIPE && "".equals(ui.model.query) : ui.model.query;
+        cook.home();
+        cook.close();
+        // A recipe that is open and not being cooked is not what the cooking card means: its link leaves the panel where it was.
+        clock.seconds(1);
+        cook.execute("openCookMode", Collections.singletonList("cooking"));
+        assert ui.model.page == Model.Page.HOME && ui.model.recipe != null && !cook.cooking() : ui.model.page;
+        cook.close();
+        clock.seconds(1);
+        cook.execute("openCookMode", Arrays.asList("meal", "2"));
+        net.runAll();
+        assert ui.model.page == Model.Page.HOME && "Leftovers".equals(ui.model.query) && source.calls.contains("recipes Leftovers NAME 1") : source.calls;
+
+        // What is being cooked: the recipe, its step in words and how far along it is.
+        clock.seconds(1);
+        cook.execute("openCookMode", Arrays.asList("meal", "1"));
+        cook.startCooking();
+        cardsOut();
+        Map<String, Object> cooking = card("cooking");
+        assert Boolean.TRUE.equals(cooking.get("active")) && "Pancakes".equals(cooking.get("recipe")) && "Step 1/2".equals(cooking.get("label")) : cooking;
+        assert Integer.valueOf(1).equals(cooking.get("step")) && Integer.valueOf(2).equals(cooking.get("steps")) && ((String) cooking.get("text")).startsWith("Mix 100 g flour") : cooking;
+        // Taps through the steps in one moment go out together, as the place they end at.
+        changes = host.cardChanges.size();
+        for (int i = 0; i < 12; i++) {
+            cook.next();
+            cook.previous();
+        }
+        cook.next();
+        assert host.cardChanges.size() <= changes + 1 && ui.posted(Cook.CARDS_GAP_MS) : host.cardChanges;
+        ui.run(Cook.CARDS_GAP_MS);
+        assert "Step 2/2".equals(card("cooking").get("label")) && "Bake.".equals(card("cooking").get("text")) : card("cooking");
+        // A touch on that card leads to the step from wherever the panel was left. The plain link opens the panel where it was.
+        cook.home();
+        cook.close();
+        clock.seconds(1);
+        cook.execute("openCookMode");
+        assert ui.model.page == Model.Page.HOME && ui.model.resumeAt == 2 : ui.model.page;
+        cook.close();
+        clock.seconds(1);
+        cook.execute("openCookMode", Collections.singletonList("cooking"));
+        assert host.overlays.containsKey(Cook.MAIN) && ui.model.page == Model.Page.STEP && ui.model.pageNumber == 2 : ui.model.page + " " + ui.model.pageNumber;
+        // On the last page the cook is done with the steps, and stays there.
+        cook.next();
+        assert ui.model.page == Model.Page.FINISH;
+        cook.execute("openCookMode", Collections.singletonList("cooking"));
+        assert ui.model.page == Model.Page.FINISH;
+        cook.previous();
+        assert ui.model.page == Model.Page.STEP && ui.model.pageNumber == 2;
+        cardsOut();
+
+        // A timer goes out when it starts, with its end, and then counts down on the card by itself.
+        clock.seconds(1);
+        long started = clock.millis();
+        cook.startTimer("5 min", 300);
+        cardsOut();
+        Map<String, Object> timer = timerRows().get(0);
+        assert Integer.valueOf(1).equals(card("timers").get("count")) && Boolean.TRUE.equals(card("timers").get("running")) : card("timers");
+        assert "running".equals(timer.get("state")) && Long.valueOf(started + 300_000).equals(timer.get("ends")) && Integer.valueOf(300).equals(timer.get("total")) && !timer.containsKey("left") : timer;
+        assert "Step 2 · 5 min".equals(timer.get("label")) : timer;
+        changes = host.cardChanges.size();
+        clock.seconds(30);
+        cook.home();
+        cook.resumeCooking();
+        cardsOut();
+        assert host.cardChanges.size() == changes : "A second that passes is no change: " + host.cardChanges;
+        // Paused, it says what is left. Ringing, it says so, and Stop on its row takes it away at once, as a touch on it does.
+        int id = cook.timers().get(0).id;
+        cook.pauseTimer(id);
+        cardsOut();
+        assert "paused".equals(timerRows().get(0).get("state")) && Integer.valueOf(270).equals(timerRows().get(0).get("left")) && Boolean.FALSE.equals(card("timers").get("running")) : card("timers");
+        cook.resumeTimer(id);
+        clock.seconds(300);
+        ui.run(Cook.DUE_CHECK_MS);
+        cardsOut();
+        assert ui.alarm && Boolean.TRUE.equals(card("timers").get("ringing")) && "ringing".equals(timerRows().get(0).get("state")) : card("timers");
+        assert Integer.valueOf(id).equals(timerRows().get(0).get("id")) : card("timers");
+        cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(id)));
+        cardsOut();
+        assert !ui.alarm && cook.timers().isEmpty() && timerRows().isEmpty() && Boolean.FALSE.equals(card("timers").get("ringing")) : card("timers");
+
+        // Two that ring together each have their row. Stop on one leaves the other ringing, and one more minute on that
+        // one starts it again.
+        clock.seconds(1);
+        cook.startTimer("Eggs", 60);
+        cook.startTimer("Rice", 60);
+        clock.seconds(60);
+        ui.run(Cook.DUE_CHECK_MS);
+        cardsOut();
+        assert timerRows().size() == 2 && "ringing".equals(timerRows().get(0).get("state")) && "ringing".equals(timerRows().get(1).get("state")) : card("timers");
+        int eggs = (Integer) timerRows().get(0).get("id");
+        int rice = (Integer) timerRows().get(1).get("id");
+        cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(eggs)));
+        assert ui.alarm && cook.timers().size() == 1 && cook.timers().get(0).id == rice : cook.timers().size();
+        // The other row's button in the same moment is another touch.
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(rice)));
+        cardsOut();
+        assert !ui.alarm && cook.timers().size() == 1 && cook.timers().get(0).state == Timers.State.RUNNING && cook.timers().get(0).left == 60 : cook.timers().get(0).left;
+        assert timerRows().size() == 1 && "running".equals(timerRows().get(0).get("state")) : card("timers");
+        // A touch that comes late, on a row that is gone or rings no more, does nothing. It must not lengthen a timer that runs.
+        clock.seconds(1);
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(rice)));
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(eggs)));
+        cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(rice)));
+        cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(eggs)));
+        assert cook.timers().size() == 1 && cook.timers().get(0).state == Timers.State.RUNNING && cook.timers().get(0).left == 59 : cook.timers().get(0).left;
+        // What is no timer's number is no row of the card: the command is then the plain one, as a gesture gives it.
+        clock.seconds(1);
+        cook.execute("addMinute", Collections.singletonList("x"));
+        assert cook.timers().get(0).left == 118 : cook.timers().get(0).left;
+        cook.cancelTimer(rice);
+        for (List<String> other : Arrays.asList(Collections.singletonList("now"), Arrays.asList("dismiss", "x"), Arrays.asList("dismiss", "1", "2"), Arrays.asList("dismiss", "-1"), Arrays.asList("dismiss", ""),
+            Arrays.asList("dismiss", "12345678901"))) {
+            clock.seconds(1);
+            cook.startTimer("Eggs", 60);
+            clock.seconds(60);
+            ui.run(Cook.DUE_CHECK_MS);
+            assert ui.alarm : other;
+            cook.execute("stopAlarm", other);
+            assert !ui.alarm && cook.timers().size() == 1 : "Only silenced by " + other;
+            cook.stopAlarm();
+            assert cook.timers().isEmpty();
+        }
+        // The same button on two rows in one moment is two touches: each timer gets its minute, and each its Stop.
+        clock.seconds(1);
+        cook.startTimer("Eggs", 60);
+        cook.startTimer("Rice", 60);
+        clock.seconds(60);
+        ui.run(Cook.DUE_CHECK_MS);
+        eggs = cook.timers().get(0).id;
+        rice = cook.timers().get(1).id;
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(eggs)));
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(rice)));
+        assert !ui.alarm && cook.timers().get(0).state == Timers.State.RUNNING && cook.timers().get(1).state == Timers.State.RUNNING : cook.timers().size();
+        // The same row's button twice gives one minute: the second touch finds the timer ringing no more.
+        clock.seconds(60);
+        ui.run(Cook.DUE_CHECK_MS);
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(eggs)));
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(eggs)));
+        clock.seconds(30);
+        cook.execute("addMinute", Collections.singletonList(String.valueOf(eggs)));
+        assert cook.timers().size() == 2 && cook.timers().get(0).id == rice && cook.timers().get(0).state == Timers.State.RINGING && cook.timers().get(1).left == 30 : cook.timers().get(1).left;
+        clock.seconds(30);
+        ui.run(Cook.DUE_CHECK_MS);
+        assert cook.timers().get(0).state == Timers.State.RINGING && cook.timers().get(1).state == Timers.State.RINGING;
+        cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(eggs)));
+        cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(rice)));
+        assert !ui.alarm && cook.timers().isEmpty();
+        // dismiss with no number takes away all that ring at once, as the panel's Stop does.
+        clock.seconds(1);
+        cook.startTimer("Eggs", 60);
+        cook.startTimer("Rice", 60);
+        clock.seconds(60);
+        ui.run(Cook.DUE_CHECK_MS);
+        cook.execute("stopAlarm", Collections.singletonList("dismiss"));
+        assert !ui.alarm && cook.timers().isEmpty();
+        cardsOut();
+
+        // A recipe on its way to replace the one being cooked may not come, so the card keeps that one until it has: at
+        // the step it was set aside at, also when that step had not gone out yet.
+        clock.seconds(1);
+        cook.previous();
+        cardsOut();
+        assert "Step 1/2".equals(card("cooking").get("label")) : card("cooking");
+        cook.next();
+        assert ui.posted(Cook.CARDS_GAP_MS);
+        cook.home();
+        cook.openRecipe(new RecipeSource.Summary("8", "Soup", "", 45));
+        cook.confirm(true);
+        cardsOut();
+        assert "Pancakes".equals(card("cooking").get("recipe")) && Boolean.TRUE.equals(card("cooking").get("active")) && "Step 2/2".equals(card("cooking").get("label")) : card("cooking");
+        net.runAll();
+        cardsOut();
+        assert Boolean.FALSE.equals(card("cooking").get("active")) : card("cooking");
+
+        // A card that comes on screen reads a plan nobody has read for a while. One that was there all along does not.
+        cook.home();
+        cook.refresh();
+        net.runAll();
+        clock.seconds(1);
+        int plans = planCalls();
+        cook.onEvent("ks.dashboard.cards", event("shown", 1));
+        net.runAll();
+        assert planCalls() == plans : "Read a moment ago";
+        cook.onEvent("ks.dashboard.cards", event("shown", 0));
+        clock.minutes(6);
+        cook.onEvent("ks.dashboard.cards", event("shown", 2));
+        net.runAll();
+        assert planCalls() == plans + 1;
+        clock.minutes(6);
+        cook.onEvent("ks.dashboard.cards", event("shown", 1));
+        cook.onEvent("ks.dashboard.cards", event("placed", 3));
+        net.runAll();
+        assert planCalls() == plans + 1 : "It only went from two cards to one, and then to none";
+        // An app that needs pauses between its reads keeps its own pace.
+        source.refresh = 2 * Cook.PLAN_REFRESH_MS;
+        cook.onEvent("ks.dashboard.cards", event("shown", 1));
+        net.runAll();
+        assert planCalls() == plans + 1;
+        source.refresh = 0;
+
+        // KS refuses a change too many in its second: it goes out when that second has passed.
+        cardsOut();
+        clock.seconds(2);
+        host.cardsThrow = new IllegalStateException("At most 10 card data changes per second are supported");
+        cook.startTimer("2 min", 120);
+        assert host.cardsRefused == 1 && timerRows().isEmpty() && ui.posted(Cook.CARDS_AGAIN_MS) : ui.tasks.values();
+        host.cardsThrow = null;
+        clock.seconds(2);
+        ui.run(Cook.CARDS_AGAIN_MS);
+        assert timerRows().size() == 1 && "running".equals(timerRows().get(0).get("state")) && !ui.posted(Cook.CARDS_AGAIN_MS) : card("timers");
+        // A KS that keeps refusing is asked a few times and then left alone until something changes again.
+        host.cardsThrow = new IllegalStateException("Plugin session has ended");
+        clock.seconds(2);
+        cook.startTimer("3 min", 180);
+        int refused = host.cardsRefused;
+        for (int i = 0; i < Cook.CARDS_TRIES; i++) {
+            clock.seconds(2);
+            ui.run(Cook.CARDS_AGAIN_MS);
+        }
+        assert host.cardsRefused == refused + Cook.CARDS_TRIES && !ui.posted(Cook.CARDS_AGAIN_MS) && !ui.posted(Cook.CARDS_GAP_MS) : ui.tasks.values();
+        host.cardsThrow = null;
+        clock.seconds(2);
+        cook.home();
+        cardsOut();
+        assert timerRows().size() == 2 : card("timers");
+        // Data past one of KS's limits stays out, and is not offered again as it is.
+        host.cardsThrow = new IllegalArgumentException("Card data exceeds 64 KB");
+        clock.seconds(2);
+        cook.startTimer("4 min", 240);
+        refused = host.cardsRefused;
+        clock.seconds(2);
+        cook.home();
+        cardsOut();
+        assert host.cardsRefused == refused && timerRows().size() == 2 : host.cardsRefused + " " + refused;
+        host.cardsThrow = null;
+        clock.seconds(2);
+        cook.startTimer("5 min", 300);
+        cardsOut();
+        assert timerRows().size() == 4 : card("timers");
+        // Stopping takes along a change that was still waiting, and nothing goes out after it.
+        cook.pauseTimer(cook.timers().get(0).id);
+        cook.resumeTimer(cook.timers().get(0).id);
+        assert ui.posted(Cook.CARDS_GAP_MS) : ui.tasks.values();
+        changes = host.cardChanges.size();
+        cook.stop();
+        assert !ui.posted(Cook.CARDS_GAP_MS) && !ui.posted(Cook.CARDS_AGAIN_MS) && host.cardChanges.size() == changes : ui.tasks.values();
+        // And one that KS had put off.
+        fresh(settings());
+        net.runAll();
+        cardsOut();
+        clock.seconds(2);
+        host.cardsThrow = new IllegalStateException("At most 10 card data changes per second are supported");
+        cook.startTimer("2 min", 120);
+        assert ui.posted(Cook.CARDS_AGAIN_MS) : ui.tasks.values();
+        cook.stop();
+        assert !ui.posted(Cook.CARDS_AGAIN_MS) && !ui.posted(Cook.CARDS_GAP_MS) : ui.tasks.values();
+        host.cardsThrow = null;
+
+        // Pictures a card can load by itself go to it, and a slot's color. A picture that needs the key stays with the panel.
+        fresh(settings());
+        source.plan = new ArrayList<>(Arrays.asList(
+            new RecipeSource.Planned("a-1", TODAY, "Dinner", 18 * 60, 0xFF3366CC, "8", "Soup", "", 2, "http://tandoor.local:8080/media/soup.jpg", 45),
+            new RecipeSource.Planned("b/2", TODAY, "Dinner", 18 * 60, 0, "7", "Pancakes", "", 2, "/media/a.jpg", 0),
+            new RecipeSource.Planned("c", TODAY.plusDays(1), "", 12 * 60, 0, null, "Out", "", 0, "", 90),
+            new RecipeSource.Planned("d", TODAY.plusDays(3), "Lunch", 12 * 60, 0, "7", "Pancakes", "", 2, "", 30)));
+        net.runAll();
+        cardsOut();
+        Map<String, Object> soup = meals(0).get(0);
+        assert "http://tandoor.local:8080/media/soup.jpg".equals(soup.get("image")) && "#3366cc".equals(soup.get("color")) && "a-1".equals(soup.get("id")) && "45 min".equals(soup.get("time")) : soup;
+        // An id that could not be a part of a link is left out, so its row only opens the panel. A path is no address.
+        assert !meals(0).get(1).containsKey("id") && !meals(0).get(1).containsKey("image") && "".equals(meals(0).get(1).get("time")) : meals(0).get(1);
+        // Later days come with how far from today they are, so a card set to three days shows today and the two after it.
+        assert rows(card("plan").get("days")).size() == 3 && "Tomorrow".equals(day(1).get("label")) && Integer.valueOf(1).equals(day(1).get("offset")) : card("plan");
+        assert Integer.valueOf(3).equals(day(2).get("offset")) && "".equals(meals(1).get(0).get("slot")) && "1 h 30 min".equals(meals(1).get(0).get("time")) : card("plan");
+        source.headers = Collections.singletonMap("x-api-key", "secret");
+        clock.minutes(31);
+        ui.run(Cook.PLAN_REFRESH_MS);
+        net.runAll();
+        cardsOut();
+        assert !meals(0).get(0).containsKey("image") : meals(0).get(0);
+        source.headers = Collections.emptyMap();
+        // Just after midnight the days move on with the plan in hand.
+        clock.now = ZonedDateTime.of(2026, 11, 2, 0, 0, 5, 0, ZONE).toInstant();
+        ui.run(13 * 3_600_000L + 5_000L);
+        cardsOut();
+        assert "Today".equals(day(0).get("label")) && "Out".equals(meals(0).get(0).get("title")) && Integer.valueOf(2).equals(day(1).get("offset")) : card("plan");
+
+        // With one day of plan, the plan in hand ends before the new day. When the read at midnight fails, the day says what
+        // is in the way, not that nothing is planned: nobody has read today.
+        Map<String, Object> oneDay = settings();
+        oneDay.put("planDays", 1.0);
+        fresh(oneDay);
+        source.plan.clear();
+        net.runAll();
+        cardsOut();
+        assert Strings.ENGLISH.nothingToday.equals(day(0).get("note")) : day(0);
+        source.fail = down();
+        clock.now = ZonedDateTime.of(2026, 11, 2, 0, 0, 5, 0, ZONE).toInstant();
+        ui.run(13 * 3_600_000L + 5_000L);
+        cardsOut();
+        assert Strings.ENGLISH.loading.equals(day(0).get("note")) : day(0);
+        net.runAll();
+        cardsOut();
+        assert Strings.ENGLISH.problemNetwork.equals(day(0).get("note")) : day(0);
+        source.fail = null;
+        clock.minutes(31);
+        ui.run(Cook.PLAN_REFRESH_MS);
+        net.runAll();
+        cardsOut();
+        assert Strings.ENGLISH.nothingToday.equals(day(0).get("note")) : day(0);
+
+        // The words are the panel's, and the day says what is in the way when there are no meals to show.
+        Map<String, Object> slovenian = settings();
+        slovenian.put("language", "Slovenščina");
+        fresh(slovenian);
+        source.plan.clear();
+        assert "Časovniki".equals(card("words").get("timers")) && "Danes".equals(day(0).get("label")) : card("words");
+        net.runAll();
+        cardsOut();
+        assert Strings.SLOVENIAN.nothingToday.equals(day(0).get("note")) : day(0);
+        Map<String, Object> unset = settings();
+        unset.put("serverUrl", "");
+        fresh(unset);
+        assert Strings.ENGLISH.notConfigured.equals(day(0).get("note")) : day(0);
+        fresh(settings());
+        source.fail = new RecipeSource.SourceException(RecipeSource.SourceException.Kind.AUTH, "Tandoor refused the API token.");
+        net.runAll();
+        cardsOut();
+        assert Strings.ENGLISH.problemAuth.equals(day(0).get("note")) : day(0);
+
+        // A Kiosk Satellite from before the cards takes no card data. Nothing else is in the way, and nothing is tried again.
+        clock.seconds(5);
+        Host older = new Host();
+        older.cardsThrow = new UnsupportedOperationException();
+        FakeUi olderUi = new FakeUi();
+        Net olderNet = new Net();
+        source.fail = null;
+        Cook olderCook = new Cook(olderUi, clock, olderNet, settings -> source);
+        olderCook.start(older, settings());
+        olderNet.runAll();
+        olderCook.execute("openCookMode", Arrays.asList("meal", "1"));
+        olderNet.runAll();
+        assert older.cardsRefused == 1 && older.cards.isEmpty() && !olderUi.posted(Cook.CARDS_GAP_MS) && !olderUi.posted(Cook.CARDS_AGAIN_MS) : older.cardsRefused;
+        assert "Open".equals(older.entities.get("view")) && olderUi.model.recipe != null;
+        olderCook.stop();
+
+        // What follows the command in a link comes as a list of text. Anything else counts as nothing.
+        Map<String, Object> link = new HashMap<>();
+        assert Cook.linkArguments(null).isEmpty() && Cook.linkArguments(link).isEmpty();
+        link.put("args", Arrays.asList("meal", "12"));
+        assert Cook.linkArguments(link).equals(Arrays.asList("meal", "12"));
+        link.put("args", Arrays.<Object>asList("meal", 12));
+        assert Cook.linkArguments(link).isEmpty();
+        link.put("args", "meal/12");
+        assert Cook.linkArguments(link).isEmpty();
     }
 
     static void norish() {

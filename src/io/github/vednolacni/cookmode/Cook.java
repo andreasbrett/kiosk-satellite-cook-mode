@@ -67,6 +67,14 @@ final class Cook implements Ui.Actions {
     /** The dock keeps one size: a wrapped overlay that resizes shows stale frames on slow tablets. */
     static final int DOCK_WIDTH = 320;
     static final int DOCK_HEIGHT = 68;
+    /**
+     * What the cards on a native dashboard read goes out at most this often, each time at most its four keys. KS takes
+     * ten changes of card data in a second and throws past them.
+     */
+    static final long CARDS_GAP_MS = 600L;
+    /** A change KS refused is tried again when its second has passed, this many times. After that it waits for the next change. */
+    static final long CARDS_AGAIN_MS = 1_100L;
+    static final int CARDS_TRIES = 3;
     private static final Map<String, Object> NONE = Collections.emptyMap();
 
     /** What raised the banner, which is what may clear it. */
@@ -115,6 +123,7 @@ final class Cook implements Ui.Actions {
     private final Runnable deviceTask = this::askDevice;
     private final Runnable resumeTask = this::resumeAgain;
     private final Runnable speechTask = this::speechAgain;
+    private final Runnable cardsTask = this::cardsDue;
 
     private PluginHost host;
     private Settings settings;
@@ -224,6 +233,20 @@ final class Cook implements Ui.Actions {
     /** What Test connection is using, so Cancel and stop can reach it. */
     private RecipeSource probe;
     private final Map<String, String> published = new LinkedHashMap<>();
+    /** What the cards on a native dashboard have of each key, to send a key only when it changes. */
+    private final Map<String, Map<String, Object>> cardsSent = new LinkedHashMap<>();
+    /** When card data last went out on the clock of cardsNow, or -1. */
+    private long cardsSentAt = -1;
+    /** The changes since then go out together, by a task that is waiting. */
+    private boolean cardsPosted;
+    /** How many times in a row KS has refused a change and it was put off. */
+    private int cardsRetries;
+    /** This Kiosk Satellite takes no card data, so none is made. */
+    private boolean cardsOff;
+    /** How many of the plugin's cards are on screen, as KS last said. */
+    private int cardsShown;
+    /** What the card of the recipe being cooked says while a recipe that may not come is on its way to replace it. */
+    private Map<String, Object> cardsKept;
 
     Cook(Ui ui, Clock clock, Executor net, Sources sources) {
         this.ui = ui;
@@ -245,6 +268,12 @@ final class Cook implements Ui.Actions {
         host.subscribe("screensaver.countdown");
         // The word KS listens for to stop its own timers silences ours too.
         host.subscribe("stopword.detected");
+        try {
+            // A plan that nobody has read for a while is read again when a card comes on screen.
+            host.subscribe("dashboard.cards");
+        } catch (RuntimeException unknown) {
+            // A Kiosk Satellite that does not tell. The plan is still read every half hour.
+        }
         ui.post(planTask, planEvery());
         ui.post(midnightTask, untilMidnight());
         Object saved = values.get("resumeState");
@@ -439,6 +468,7 @@ final class Cook implements Ui.Actions {
         ui.cancel(deviceTask);
         ui.cancel(resumeTask);
         ui.cancel(speechTask);
+        ui.cancel(cardsTask);
         awake.stop();
         if (source != null) source.cancel();
         if (probe != null) probe.cancel();
@@ -452,10 +482,34 @@ final class Cook implements Ui.Actions {
     }
 
     synchronized void execute(String command) {
+        execute(command, Collections.<String>emptyList());
+    }
+
+    /**
+     * The parts that follow the command in a dashboard link, such as ks://plugin/cook-mode/openCookMode/meal/12, which
+     * KS passes as a list under "args". A gesture, the drawer and Home Assistant pass none. Anything but a list of text
+     * counts as none.
+     */
+    static List<String> linkArguments(Map<String, Object> arguments) {
+        Object args = arguments == null ? null : arguments.get("args");
+        if (!(args instanceof List)) return Collections.emptyList();
+        List<String> parts = new ArrayList<>();
+        for (Object part : (List<?>) args) {
+            if (!(part instanceof String)) return Collections.emptyList();
+            parts.add((String) part);
+        }
+        return parts;
+    }
+
+    /**
+     * A command from a gesture, the drawer, Home Assistant or a dashboard link. Only a link carries arguments, the parts
+     * that follow the command in it, and they are whatever the dashboard's author typed.
+     */
+    synchronized void execute(String command, List<String> arguments) {
         if (host == null) return;
         lastTouch = clock.millis();
         switch (command) {
-            case "openCookMode": open(); break;
+            case "openCookMode": openLink(arguments); break;
             case "closeCookMode": close(); break;
             case "toggleCookMode": if (firstTime(command)) toggleView(); break;
             case "cookToday": if (firstTime(command)) cookToday(); break;
@@ -463,8 +517,8 @@ final class Cook implements Ui.Actions {
             case "previousStep": if (handsFree(command)) stepCommand(false); break;
             case "readStep": if (handsFree(command)) read(); break;
             case "startStepTimer": if (handsFree(command)) startStepTimer(); break;
-            case "addMinute": if (firstTime(command)) addMinute(); break;
-            case "stopAlarm": if (firstTime(command)) silenceAlarm(); break;
+            case "addMinute": addMinuteFrom(arguments); break;
+            case "stopAlarm": stopAlarmFrom(arguments); break;
             case "endCooking": endCooking(); break;
             default: throw new IllegalArgumentException("Unknown command: " + command);
         }
@@ -494,6 +548,12 @@ final class Cook implements Ui.Actions {
         } else if ("ks.stopword.detected".equals(event)) {
             if (timers.ringing()) silenceAlarm();
             quiet();
+        } else if ("ks.dashboard.cards".equals(event)) {
+            Object count = payload.get("shown");
+            int now = count instanceof Number ? ((Number) count).intValue() : 0;
+            boolean cameUp = now > 0 && cardsShown <= 0;
+            cardsShown = now;
+            if (cameUp) cardsCameUp();
         } else if ("settings.button".equals(event)) {
             if ("testConnection".equals(payload.get("id"))) testConnection(String.valueOf(payload.get("run")));
             else if ("testAlarm".equals(payload.get("id"))) testAlarm(String.valueOf(payload.get("run")));
@@ -526,6 +586,86 @@ final class Cook implements Ui.Actions {
         }
         updateAwake();
         publishState();
+    }
+
+    /**
+     * Open Cook Mode, and with a card's link more. openCookMode/meal/ID opens the meal it names, where only the id of a
+     * meal in the plan in hand counts. openCookMode/cooking goes to the step of what is being cooked. With anything else
+     * the panel just opens.
+     */
+    private void openLink(List<String> arguments) {
+        if (arguments.size() == 1 && "cooking".equals(arguments.get(0))) {
+            open();
+            // The card shows the step, so that is where its touch leads. The last page stays: there the cook is done with the steps.
+            if (page != Model.Page.FINISH && ((cooking && recipe != null) || resume != null)) resumeCooking();
+            return;
+        }
+        RecipeSource.Planned chosen = null;
+        if (arguments.size() == 2 && "meal".equals(arguments.get(0))) {
+            LocalDate today = LocalDate.now(clock);
+            for (RecipeSource.Planned meal : plan) {
+                if (meal.id != null && meal.id.equals(arguments.get(1)) && meal.date != null && !meal.date.isBefore(today)) {
+                    chosen = meal;
+                    break;
+                }
+            }
+        }
+        open();
+        // A second tap on the same meal must not start its recipe loading again.
+        if (chosen == null || !firstTime("meal " + chosen.id)) return;
+        // A note has no recipe, and the search for one belongs to the first page. It does not pull the cook from a recipe.
+        if (chosen.recipeId == null && page != Model.Page.HOME) return;
+        openPlanned(chosen);
+    }
+
+    /**
+     * stopAlarm silences first and takes away on the second, since a gesture, a clap or a key can fire by accident. A
+     * touch on what rings takes it away at once, as the panel's Stop does: stopAlarm/dismiss every timer that rings, and
+     * stopAlarm/dismiss/3, which the timers' card has on each row, the one with that number.
+     */
+    private void stopAlarmFrom(List<String> arguments) {
+        boolean dismiss = !arguments.isEmpty() && "dismiss".equals(arguments.get(0));
+        int id = dismiss && arguments.size() == 2 ? timerNumber(arguments.get(1)) : -1;
+        if (id >= 0) {
+            // A touch that comes twice finds nothing ringing under that number the second time.
+            if (rings(id) && timers.cancel(id)) timersChanged();
+            return;
+        }
+        if (!firstTime("stopAlarm")) return;
+        if (dismiss && arguments.size() == 1) stopAlarm();
+        else silenceAlarm();
+    }
+
+    /**
+     * addMinute gives one more minute to the timers that ring, or else to the one that rings next. addMinute/3, which
+     * the timers' card has on each row that rings, gives it to the timer with that number, and only while it rings: a
+     * touch that comes late must not lengthen a timer that runs.
+     */
+    private void addMinuteFrom(List<String> arguments) {
+        int id = arguments.size() == 1 ? timerNumber(arguments.get(0)) : -1;
+        if (id < 0) {
+            if (firstTime("addMinute")) addMinute();
+            return;
+        }
+        // A touch that comes twice finds the timer running the second time, and leaves it.
+        followClock();
+        if (rings(id) && timers.add(id, 60, clock.millis())) timersChanged();
+    }
+
+    /** The number of a timer from a link, or -1 for anything that is not one. */
+    private static int timerNumber(String part) {
+        if (part.isEmpty() || part.length() > 9) return -1;
+        for (int i = 0; i < part.length(); i++) {
+            if (part.charAt(i) < '0' || part.charAt(i) > '9') return -1;
+        }
+        return Integer.parseInt(part);
+    }
+
+    private boolean rings(int id) {
+        for (Timers.Timer timer : timers.list(clock.millis())) {
+            if (timer.id == id) return timer.state == Timers.State.RINGING;
+        }
+        return false;
     }
 
     /** Under a screensaver the view cannot be seen, so toggling shows it rather than closing what nobody sees. */
@@ -677,18 +817,23 @@ final class Cook implements Ui.Actions {
         statusOwner = from;
         if ((from == Trouble.PLAN || from == Trouble.LIST) && page != Model.Page.HOME) return;
         bannerOwner = from;
+        banner = problemWords(problem);
+    }
+
+    /** A failed call in the panel's language. */
+    private String problemWords(RecipeSource.SourceException problem) {
         switch (problem.kind) {
-            case AUTH: banner = problem.passing ? strings.problemAuthPassing : strings.problemAuth; break;
-            case HOST: banner = strings.problemHost; break;
-            case NETWORK: banner = strings.problemNetwork; break;
-            case NOT_FOUND: banner = strings.recipeMissing; break;
-            case PRIVATE: banner = strings.problemPrivate; break;
-            case READ_ONLY: banner = strings.problemReadOnly; break;
-            case NOT_API: banner = strings.problemNotApi; break;
-            case LOCAL_NAME: banner = strings.problemLocalName; break;
-            case TLS: banner = strings.problemTls; break;
-            case LIMIT: banner = strings.problemLimit; break;
-            default: banner = strings.problemOther;
+            case AUTH: return problem.passing ? strings.problemAuthPassing : strings.problemAuth;
+            case HOST: return strings.problemHost;
+            case NETWORK: return strings.problemNetwork;
+            case NOT_FOUND: return strings.recipeMissing;
+            case PRIVATE: return strings.problemPrivate;
+            case READ_ONLY: return strings.problemReadOnly;
+            case NOT_API: return strings.problemNotApi;
+            case LOCAL_NAME: return strings.problemLocalName;
+            case TLS: return strings.problemTls;
+            case LIMIT: return strings.problemLimit;
+            default: return strings.problemOther;
         }
     }
 
@@ -924,6 +1069,7 @@ final class Cook implements Ui.Actions {
             changed();
             return;
         }
+        if ((cooking && recipe != null) || resume != null) keepCookingCard();
         // Set aside, not ended: this recipe may not come, and the recipe in hand cannot be read again while the server is away.
         if (cooking && recipe != null) stash = new Stash(recipe, recipeId, recipeImage, servings, pages, pagedSplit, pageIndex, sessionStart, copyChecked(), logged, logFailed);
         if (resume != null) waitingAside = resume;
@@ -1933,6 +2079,14 @@ final class Cook implements Ui.Actions {
 
     private void publishCatalog() {
         published.clear();
+        // A new session's cards have nothing yet.
+        cardsSent.clear();
+        cardsSentAt = -1;
+        cardsPosted = false;
+        cardsRetries = 0;
+        cardsOff = false;
+        cardsShown = 0;
+        cardsKept = null;
         // What these calls publish need not go out again.
         published.put("view", CLOSED);
         published.put("cooking", "false");
@@ -1988,6 +2142,149 @@ final class Cook implements Ui.Actions {
             meals.append(meal.title);
         }
         if (differs("today_meals", meals.toString())) host.publishTextSensor("today_meals", "Today's meals", clip(meals.toString()));
+        publishCards();
+    }
+
+    // Cards on a native dashboard.
+
+    /**
+     * What the cards read goes out when it changes, each key by itself. Several changes at once, such as taps through the
+     * steps, go out together a little later, so KS's ten changes a second are never reached.
+     */
+    private void publishCards() {
+        if (host == null || settings == null || cardsOff || cardsPosted) return;
+        // Never longer than the gap, whatever the clock says.
+        long wait = cardsSentAt < 0 ? 0 : Math.min(CARDS_GAP_MS, cardsSentAt + CARDS_GAP_MS - cardsNow());
+        if (wait <= 0) {
+            sendCards();
+        } else {
+            cardsPosted = true;
+            ui.post(cardsTask, wait);
+        }
+    }
+
+    /** Runs on the main thread: what changed since the cards were last told. */
+    private void cardsDue() {
+        synchronized (this) {
+            cardsPosted = false;
+            if (host == null || settings == null) return;
+            try {
+                sendCards();
+            } catch (RuntimeException sessionEnded) {
+                // KS revokes the host just before stop, and an exception here would end the app.
+            }
+        }
+    }
+
+    private void sendCards() {
+        Map<String, Map<String, Object>> data;
+        try {
+            data = cardData();
+        } catch (RuntimeException bug) {
+            // The cards are an extra. Whatever is wrong with their data must not get in the way of the cooking.
+            cardsOff = true;
+            try {
+                host.log("Cook Mode could not make its card data: " + bug);
+            } catch (RuntimeException sessionEnded) {
+                // Nothing is left to tell.
+            }
+            return;
+        }
+        boolean sent = false;
+        boolean refused = false;
+        for (Map.Entry<String, Map<String, Object>> entry : data.entrySet()) {
+            if (entry.getValue().equals(cardsSent.get(entry.getKey()))) continue;
+            try {
+                host.publishCardData(entry.getKey(), entry.getValue());
+                cardsSent.put(entry.getKey(), entry.getValue());
+                sent = true;
+            } catch (UnsupportedOperationException | LinkageError older) {
+                // A Kiosk Satellite without cards for native dashboards. Nothing reads this there.
+                cardsOff = true;
+                return;
+            } catch (IllegalArgumentException tooMuch) {
+                // Past one of KS's limits, which the limits in CardData keep well under. KS keeps what it had, and the
+                // same data is not offered again.
+                cardsSent.put(entry.getKey(), entry.getValue());
+            } catch (IllegalStateException notNow) {
+                // Too many changes in KS's second, or the session has ended.
+                refused = true;
+                break;
+            } catch (RuntimeException other) {
+                // Whatever else KS has against the cards, the cooking goes on without them.
+                cardsOff = true;
+                return;
+            }
+        }
+        if (sent) cardsSentAt = cardsNow();
+        if (!refused) {
+            cardsRetries = 0;
+        } else if (cardsRetries < CARDS_TRIES) {
+            cardsRetries++;
+            cardsPosted = true;
+            ui.post(cardsTask, CARDS_AGAIN_MS);
+        }
+    }
+
+    /** KS counts its second on a clock nobody can set, so the gap is kept on one too, where the tablet has it. */
+    private long cardsNow() {
+        long steady = ui.elapsed();
+        return steady >= 0 ? steady : clock.millis();
+    }
+
+    private Map<String, Map<String, Object>> cardData() {
+        Map<String, Map<String, Object>> data = new LinkedHashMap<>();
+        data.put(CardData.WORDS, CardData.words(strings));
+        data.put(CardData.PLAN, CardData.plan(plan, LocalDate.now(clock), strings, planNote(), this::pictureIsOpen));
+        // As for Home Assistant: a recipe on its way to replace the one being cooked may not come, so that one still counts.
+        boolean aside = stash != null || waitingAside != null;
+        if (!aside) cardsKept = null;
+        data.put(CardData.COOKING, aside && cardsKept != null ? cardsKept : cookingCard());
+        // As in the panel: a timer of another recipe than the one in hand says whose it is.
+        data.put(CardData.TIMERS, CardData.timers(timers.list(clock.millis(), recipeId)));
+        return data;
+    }
+
+    /** Called as a session is set aside, with its recipe and step still in hand. */
+    private void keepCookingCard() {
+        cardsKept = null;
+        if (cardsOff) return;
+        try {
+            cardsKept = cookingCard();
+        } catch (RuntimeException bug) {
+            // The cards are an extra, and opening a recipe is not.
+        }
+    }
+
+    private Map<String, Object> cookingCard() {
+        if (cooking && recipe != null) return CardData.cooking(recipe.name, pages.isEmpty() ? 0 : pageIndex + 1, pages.size(), PlainText.forSpeech(currentText()), strings);
+        if (resume != null) return CardData.cooking(recipeName, Math.max(0, resume.page) + 1, 0, "", strings);
+        return CardData.cooking("", 0, 0, "", strings);
+    }
+
+    /** What the plan's card says under Today when the day has no meals: that, or what is in the way of knowing. */
+    private String planNote() {
+        if (!settings.configured()) return strings.notConfigured;
+        // A plan read before midnight for days that end before today, as with one day of plan, says nothing of today.
+        if (planReadAt >= 0 && planTo != null && !planTo.isBefore(LocalDate.now(clock))) return strings.nothingToday;
+        return planProblem != null ? problemWords(planProblem) : strings.loading;
+    }
+
+    /** A card's picture is loaded by KS with nothing sent along, so only an address that needs no key is given to it. */
+    private boolean pictureIsOpen(String url) {
+        RecipeSource current = source;
+        if (current == null) return false;
+        Map<String, String> headers = current.imageHeaders(url);
+        return headers != null && headers.isEmpty();
+    }
+
+    /**
+     * A card came on screen. Its meals should be as fresh as the panel's are on opening, but an app that needs pauses
+     * between reads, as Norish 0.25 does, keeps to its own pace, and a read that failed is not asked again at once.
+     */
+    private void cardsCameUp() {
+        boolean stale = planAskedAt < 0 || clock.millis() - planAskedAt > PLAN_STALE_MS;
+        if (source != null && !planLoading && stale && planEvery() <= PLAN_REFRESH_MS) loadPlan();
     }
 
     private void publishSession() {

@@ -1,0 +1,131 @@
+{
+  "type": "box",
+  "padding": "=size.pad",
+  "tap": {"action": "navigate", "navigation_path": "ks://plugin/cook-mode/openCookMode"},
+  "let": {
+    "days": "=filter(data.plan.days ?? [], d => d.offset < (config.days ?? 1))",
+    "pictures": "=config.pictures != false",
+    "thumb": "=size.row - size.gap"
+  },
+  "child": {
+    "type": "column",
+    "align": "stretch",
+    "gap": "=size.gap * 1.5",
+    "children": [
+      {
+        "type": "text",
+        "visible": "=data.plan == null",
+        "text": "Cook Mode is not running.",
+        "size": "=size.name",
+        "color": "skin.muted",
+        "max_lines": 2
+      },
+      {
+        "type": "repeat",
+        "items": "=days",
+        "as": "day",
+        "gap": "=size.gap * 1.5",
+        "template": {
+          "type": "column",
+          "align": "stretch",
+          "gap": "=size.gap",
+          "children": [
+            {
+              "type": "text",
+              "text": "=day.label",
+              "size": "=size.state",
+              "weight": "semibold",
+              "color": "skin.muted"
+            },
+            {
+              "type": "text",
+              "visible": "=len(day.meals) == 0 && len(day.note) > 0",
+              "text": "=day.note",
+              "size": "=size.name",
+              "color": "skin.muted",
+              "max_lines": 4
+            },
+            {
+              "type": "repeat",
+              "items": "=day.meals",
+              "as": "meal",
+              "gap": "=size.gap",
+              "template": {
+                "type": "row",
+                "fill": true,
+                "gap": "=size.gap * 1.5",
+                "tap": {
+                  "action": "navigate",
+                  "navigation_path": "=meal.id != null ? 'ks://plugin/cook-mode/openCookMode/meal/' + encode(meal.id) : 'ks://plugin/cook-mode/openCookMode'"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "visible": "=pictures",
+                    "width": "=thumb",
+                    "height": "=thumb",
+                    "children": [
+                      {
+                        "type": "box",
+                        "width": "=thumb",
+                        "height": "=thumb",
+                        "radius": "=size.radius * 0.5",
+                        "fill": "skin.box",
+                        "align": "center",
+                        "child": {"type": "icon", "icon": "mdi:silverware-fork-knife", "size": "=thumb * 0.5", "color": "skin.muted"}
+                      },
+                      {
+                        "type": "image",
+                        "visible": "=meal.image != null",
+                        "src": "=meal.image",
+                        "width": "=thumb",
+                        "height": "=thumb",
+                        "fit": "cover",
+                        "radius": "=size.radius * 0.5"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "flex": 1,
+                    "children": [
+                      {"type": "box", "width": 0, "height": "=thumb"},
+                      {
+                        "type": "column",
+                        "flex": 1,
+                        "align": "start",
+                        "children": [
+                          {
+                            "type": "text",
+                            "visible": "=len(meal.slot) > 0",
+                            "text": "=meal.slot",
+                            "size": "=size.state",
+                            "color": "=meal.color ?? skin.muted"
+                          },
+                          {
+                            "type": "text",
+                            "text": "=meal.title",
+                            "size": "=size.name",
+                            "weight": "medium",
+                            "max_lines": 2
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "visible": "=len(meal.time) > 0",
+                    "text": "=meal.time",
+                    "size": "=size.state",
+                    "color": "skin.muted"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
