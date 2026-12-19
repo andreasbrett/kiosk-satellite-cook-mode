@@ -1176,6 +1176,7 @@ final class Cook implements Ui.Actions {
                 pages = paged;
                 pagedSplit = split;
                 pageIndex = settings.allSteps ? firstOpen() : Math.min(pageIndex, Math.max(0, pages.size() - 1));
+                timers.unlink(recipeId);
                 changed();
             }
         });
@@ -1264,6 +1265,8 @@ final class Cook implements Ui.Actions {
         pages = Collections.emptyList();
         pageIndex = 0;
         folded.clear();
+        steps = null;
+        stepsPages = null;
         servings = 0;
         checked.clear();
         logged = false;
@@ -1371,16 +1374,25 @@ final class Cook implements Ui.Actions {
         changed();
     }
 
-    @Override public synchronized void fold(int step) {
-        if (host == null || !settings.allSteps || page != Model.Page.STEP || step < 0 || step >= pages.size()) return;
+    @Override public synchronized void fold(Model.Step step) {
+        int at = place(step);
+        if (host == null || !settings.allSteps || page != Model.Page.STEP || at < 0) return;
         int before = pageIndex;
-        if (!folded.remove(step)) folded.add(step);
+        if (!folded.remove(at)) folded.add(at);
         pageIndex = firstOpen();
         // Another step than the one at hand, done ahead of its turn or looked at again, changes nothing for what is read aloud.
-        boolean atHand = step == before || pageIndex != before;
+        boolean atHand = at == before || pageIndex != before;
         if (atHand) quiet();
         changed();
         if (atHand && !folded.contains(pageIndex)) autoRead();
+    }
+
+    /**
+     * Which page this step is, or below zero when the steps were made again since the view showed it, as when they are split
+     * otherwise. A touch that was already on its way must not land on whichever step has that number now.
+     */
+    private int place(Model.Step step) {
+        return steps == null ? -1 : steps.indexOf(step);
     }
 
     /** Where Next leads: to the page after this one or, with every step on one page, the next step not folded. Below zero at the end. */
@@ -1678,7 +1690,12 @@ final class Cook implements Ui.Actions {
         return stepTimer(pageIndex, label, seconds);
     }
 
-    @Override public synchronized boolean stepTimer(int step, String label, int seconds) {
+    @Override public synchronized boolean stepTimer(Model.Step step, String label, int seconds) {
+        return stepTimer(place(step), label, seconds);
+    }
+
+    /** The timer named by the words of the page with this number, or of none below zero. */
+    private boolean stepTimer(int step, String label, int seconds) {
         if (host == null) return true;
         int at = page == Model.Page.STEP ? step : -1;
         for (Timers.Timer timer : timers.list(clock.millis())) {

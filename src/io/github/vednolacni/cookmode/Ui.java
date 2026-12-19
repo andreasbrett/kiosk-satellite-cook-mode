@@ -26,8 +26,8 @@ interface Ui extends Awake.Scheduler {
         void openInApp();
         void next();
         void previous();
-        /** With every step on one page: fold this one to its number, as done, or open it again. Counted from 0. */
-        void fold(int step);
+        /** With every step on one page: fold this one to its number, as done, or open it again. One the model no longer has stays as it is. */
+        void fold(Model.Step step);
         /** From the steps back to the recipe's own page, whichever step is at hand. */
         void backToRecipe();
         void read();
@@ -35,8 +35,8 @@ interface Ui extends Awake.Scheduler {
         void startTimer(String label, int seconds);
         /** The timer a step's words name. False when it already runs, so one press does not make two. */
         boolean stepTimer(String label, int seconds);
-        /** The same for any step of the page that shows them all, counted from 0. */
-        boolean stepTimer(int step, String label, int seconds);
+        /** The same for any step of the page that shows them all. */
+        boolean stepTimer(Model.Step step, String label, int seconds);
         void pauseTimer(int id);
         void resumeTimer(int id);
         void addToTimer(int id, int seconds);

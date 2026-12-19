@@ -76,6 +76,9 @@ public final class TextTest {
             assert words.equals(Pages.texts(recipe, pages, 2, true).get(i)) : "The page with every step says the same";
             assert words.equals(Pages.text(without, Pages.of(without, true).get(i), 2, true)) && words.indexOf(Recipe.PICTURE) < 0 : words;
         }
+        // A short step has all its paragraphs on one page.
+        Recipe brief = new Recipe("1", "R", "", "", 4, "", 0, 0, "", "", Arrays.asList(plain("Mix it.\n\nLet it rest.", 0), plain("Bake.", 0)));
+        assert Pages.texts(brief, Pages.of(brief, true), 1, false).equals(Arrays.asList("Mix it.\n\nLet it rest.", "Bake."));
         assert pages.get(0).pictures.equals(Collections.singletonList("a")) && pages.get(1).pictures.equals(Collections.singletonList("b"))
             && pages.get(2).pictures.isEmpty() && pages.get(3).pictures.equals(Collections.singletonList("c"));
         List<Pages.Page> whole = Pages.of(recipe, false);

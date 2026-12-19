@@ -2767,6 +2767,11 @@ public final class ViewsTest {
         return numbers.toString();
     }
 
+    /** What TalkBack reads of a step. */
+    private String spoken(int number) {
+        return row(number).createAccessibilityNodeInfo().getContentDescription().toString();
+    }
+
     private List<String> timerLabels() {
         List<String> labels = new ArrayList<>();
         for (Timers.Timer timer : cook.timers()) labels.add(timer.label);
@@ -2968,6 +2973,7 @@ public final class ViewsTest {
         startGoulash();
         assertNull(find("goveje meso, za golaž"));
         assertNotNull("so a step says what it takes", containing("500 g čebula · 30 g mast"));
+        assertTrue("to TalkBack as well", spoken(1).contains("\n500 g čebula, 30 g mast"));
         assertNotNull(containing("Postrezi s polento"));
         shot("1-steps");
         assertReadable("1-steps");
@@ -3023,6 +3029,78 @@ public final class ViewsTest {
         turn();
         assertNotNull("both again", find("goveje meso, za golaž"));
         assertEquals("1 3", folds());
+    }
+
+    /** Long steps split or put together while one is on the page: its words change, though its number does not. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theStepOnThePageIsSplitAtOnce() {
+        begin("split", true, settings("Slovenščina"));
+        startGoulash();
+        for (int i = 0; i < 3; i++) {
+            tap(find(s.nextStep));
+            later(400);
+        }
+        assertNotNull(find("4 / 7"));
+        assertFalse(containing("Medtem pripravi").getText().toString().contains("Golažu dodaj"));
+        Map<String, Object> whole = settings("Slovenščina");
+        whole.put("splitSteps", false);
+        cook.configure(whole);
+        settle();
+        assertNotNull(find("4 / 5"));
+        assertTrue("all of the step", containing("Medtem pripravi").getText().toString().contains("Golažu dodaj"));
+        cook.configure(settings("Slovenščina"));
+        settle();
+        assertNotNull(find("4 / 7"));
+        assertFalse("its first part", containing("Medtem pripravi").getText().toString().contains("Golažu dodaj"));
+    }
+
+    /** Steps split otherwise are new rows, and a finger that was on its way to an old one must not fold whichever came there. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void rowsMadeAgainUnderAFingerTakeNoTouch() {
+        begin("all-again", true, onOnePage("Slovenščina"));
+        startGoulash();
+        assertNotNull(find("1 / 7"));
+        Map<String, Object> whole = onOnePage("Slovenščina");
+        whole.put("splitSteps", false);
+        cook.configure(whole);
+        settle();
+        assertNotNull("the three parts of a step are one", find("1 / 5"));
+        touch(center(circle(1)));
+        settle();
+        assertEquals("", folds());
+        tap(circle(1));
+        assertEquals("1", folds());
+    }
+
+    /** On a screen as narrow as a phone's the tools do not fit beside Next, which then stands under them. */
+    @Test @Config(qualifiers = "w360dp-h720dp-port-xhdpi")
+    public void aNarrowScreenHasRoomForEveryTool() {
+        for (boolean all : new boolean[] {true, false}) {
+            if (cook != null) {
+                host.overlays.clear();
+                content.removeAllViews();
+                cook.stop();
+                idle();
+            }
+            Map<String, Object> values = all ? onOnePage("Slovenščina") : settings("Slovenščina");
+            values.put("readAloud", "Tablet voice");
+            begin(all ? "narrow-all" : "narrow-one", true, values);
+            startGoulash();
+            shot("step");
+            assertReadable("step");
+            View next = find(s.nextStep);
+            assertOnScreen(next);
+            for (String tool : new String[] {s.back, s.timers, s.read, s.ingredients}) {
+                View button = described(tool);
+                assertOnScreen(button);
+                assertTrue(tool + " is clear of Next", frame(button)[3] <= frame(next)[1]);
+            }
+            assertNextTogether();
+            tap(described(s.ingredients));
+            assertNotNull(find("goveje meso, za golaž"));
+            tap(described(s.ingredients));
+            assertNull(find("goveje meso, za golaž"));
+        }
     }
 
     @Test @Config(qualifiers = "w720dp-h480dp-land-mdpi")
@@ -3100,6 +3178,35 @@ public final class ViewsTest {
         assertEquals(3, stepPhotos().size());
     }
 
+    /** A long recipe with a photo in every step has only those on the screen and around it in memory. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void photosFarFromTheScreenAreLetGo() {
+        begin("all-far", true, onOnePage("English"));
+        String mark = String.valueOf(Recipe.PICTURE);
+        List<Recipe.Step> many = new ArrayList<>();
+        for (int i = 0; i < 12; i++) many.add(new Recipe.Step("", "Dodaj in premešaj." + mark, Recipe.Format.MARKDOWN, Collections.<Recipe.Ingredient>emptyList(), 0, Collections.singletonList(kitchen.pictures + "/" + (31 + i) + ".png")));
+        kitchen.put(new Recipe("1", "Goveji golaž", "", "", 4, "", 0, 0, "", "", many));
+        startGoulash();
+        settle();
+        List<ImageView> photos = stepPhotos();
+        assertEquals(12, photos.size());
+        assertNotNull(photos.get(0).getDrawable());
+        assertNotNull("the next one is there before anyone scrolls to it", photos.get(2).getDrawable());
+        assertNull(photos.get(11).getDrawable());
+        assertFalse("nor is it asked for", picturesAsked.contains("42"));
+        int end = steps().getChildAt(0).getHeight();
+        steps().scrollTo(0, end);
+        settle();
+        assertNotNull(photos.get(11).getDrawable());
+        assertNull("out of memory", photos.get(0).getDrawable());
+        assertEquals("the rows stay as high as they were", end, steps().getChildAt(0).getHeight());
+        steps().scrollTo(0, 0);
+        settle();
+        assertNotNull(photos.get(0).getDrawable());
+        assertNull(photos.get(11).getDrawable());
+        assertEquals("from the tablet's own copy", 1, Collections.frequency(picturesAsked, "31"));
+    }
+
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
     public void talkBackTicksAStepOffAndStartsItsTimers() {
         begin("all-talkback", true, onOnePage("Slovenščina"));
@@ -3143,6 +3250,7 @@ public final class ViewsTest {
         assertTrue(containing("Čebulo").getText().toString().contains("37,5 g"));
         assertNull("only scaled amounts and a time in this step", findText(row(1), text -> text.equals(note)));
         assertNotNull(findText(row(2), text -> text.equals(note)));
+        assertTrue("TalkBack says so too", spoken(2).endsWith("\n" + note));
         assertNull(findText(row(7), text -> text.equals(note)));
         shot("each");
         assertReadable("each");

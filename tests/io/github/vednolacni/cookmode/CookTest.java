@@ -1795,6 +1795,14 @@ public final class CookTest {
         assert ui.model.page == Model.Page.STEP && ui.model.pageNumber == number && ui.model.folded.equals(folds(folded)) : ui.model.page + " " + ui.model.pageNumber + " " + ui.model.folded;
     }
 
+    /** A step the model does not have, as a row from before the steps were made again would give. */
+    private static final Model.Step GONE = new Model.Step(1, "", Collections.<StepText.Run>emptyList(), null, Collections.<Recipe.Ingredient>emptyList(), Collections.<String>emptyList(), "");
+
+    /** A touch on a step's row, counted from 0. */
+    static void fold(int step) {
+        cook.fold(ui.model.steps.get(step));
+    }
+
     /** Every step on one page: a touch folds a step to its number, and the first one not folded is the one at hand. */
     static void everyStep() {
         // Without the setting, as with its first choice, each step has the screen to itself and nothing folds.
@@ -1803,7 +1811,7 @@ public final class CookTest {
         for (Map<String, Object> values : Arrays.asList(settings(), one)) {
             fresh(values);
             cooking();
-            cook.fold(0);
+            cook.fold(GONE);
             assertAt(1);
             assert ui.model.steps == null && !ui.model.lastStep;
             cook.next();
@@ -1819,7 +1827,7 @@ public final class CookTest {
         net.runAll();
         cook.openRecipe(new RecipeSource.Summary("7", "Pancakes", "", 30));
         net.runAll();
-        cook.fold(1);
+        cook.fold(GONE);
         assert ui.model.page == Model.Page.RECIPE && ui.model.steps == null && ui.model.folded.isEmpty();
         cook.startCooking();
         assertAt(1);
@@ -1832,10 +1840,10 @@ public final class CookTest {
 
         // Done ahead of its turn, a step folds and the one at hand stays, for Home Assistant and the cards too.
         int silences = ui.silences;
-        cook.fold(2);
+        fold(2);
         assertAt(1, 2);
         assert ui.silences == silences && "1/4: Mix 200 g flour for 5 min.".equals(host.entities.get("step")) && ui.model.steps == steps;
-        cook.fold(0);
+        fold(0);
         assertAt(2, 0, 2);
         cardsOut();
         assert "2/4: Knead for 10 minutes.".equals(host.entities.get("step")) && "Knead for 10 minutes.".equals(text(ui.model)) && card("cooking").toString().contains("2/4") : card("cooking");
@@ -1852,44 +1860,54 @@ public final class CookTest {
         assertAt(3, 0, 1);
         cook.next();
         // The last one folded too: the page stays, and Next ends the cooking. Back opens it again first.
-        cook.fold(3);
+        fold(3);
         assertAt(4, 0, 1, 2, 3);
         assert ui.model.lastStep;
         cook.previous();
         assertAt(4, 0, 1, 2);
-        cook.fold(3);
+        fold(3);
         cook.next();
         assert ui.model.page == Model.Page.FINISH;
         cook.previous();
         // Opened again, an earlier step is the one at hand until it is folded.
-        cook.fold(0);
+        fold(0);
         assertAt(1, 1, 2, 3);
         assert ui.model.lastStep;
-        cook.fold(0);
+        fold(0);
         assertAt(4, 0, 1, 2, 3);
-        // No step has these numbers.
-        cook.fold(-1);
-        cook.fold(4);
+        cook.fold(GONE);
         assertAt(4, 0, 1, 2, 3);
 
         // The page's own way back leads to the recipe from any step, and the folds are there on returning.
-        cook.fold(1);
-        cook.fold(3);
+        fold(1);
+        fold(3);
         assertAt(2, 0, 2);
         cook.backToRecipe();
         assert ui.model.page == Model.Page.RECIPE && ui.model.resumeAt == 2;
         cook.backToRecipe();
-        assert ui.model.page == Model.Page.RECIPE;
+        cook.fold(steps.get(1));
+        assert ui.model.page == Model.Page.RECIPE && ui.model.resumeAt == 2 : "A touch that came too late";
         cook.changeServings(1);
         cook.startCooking();
+        assertAt(2, 0, 2);
+        cook.fold(steps.get(1));
         assertAt(2, 0, 2);
         assert ui.model.steps != steps && rows().startsWith("1 Dough: Mix 250 g flour for 5 min.|") : rows();
         // Tandoor's own amounts follow the servings and typed ones do not, so the step with those says it for itself.
         assert ui.model.fixedNote.isEmpty() && ui.model.steps.get(0).fixedNote.isEmpty() && "Amounts in the text are for 4 servings.".equals(ui.model.steps.get(3).fixedNote);
+        // Another language changes what is written in the steps as well.
+        Map<String, Object> slovenian = onOnePage();
+        slovenian.put("language", "Slovenščina");
+        cook.configure(slovenian);
+        assertAt(2, 0, 2);
+        assert "Količine v besedilu veljajo za 4 porcije.".equals(ui.model.steps.get(3).fixedNote) : ui.model.steps.get(3).fixedNote;
+        cook.configure(onOnePage());
         cook.previous();
         cook.previous();
         assert ui.model.page == Model.Page.RECIPE && cook.cooking() : "Back from the first step, as ever";
         cook.home();
+        cook.backToRecipe();
+        assert ui.model.page == Model.Page.HOME : "The steps' own way back leads from a step and from nowhere else";
         cook.execute("nextStep");
         assertAt(1, 2);
         // A gesture folds the step at hand as the button does.
@@ -1918,8 +1936,9 @@ public final class CookTest {
         fresh(onOnePage());
         source.recipe = fourSteps();
         cooking();
-        assert cook.stepTimer(3, "5 min", 300) && !cook.stepTimer(3, "5 min", 300);
-        assert cook.stepTimer(0, "5 min", 300) && !cook.stepTimer(0, "5 min", 300) : "The same time in another step is another timer";
+        List<Model.Step> steps = ui.model.steps;
+        assert cook.stepTimer(steps.get(3), "5 min", 300) && !cook.stepTimer(steps.get(3), "5 min", 300);
+        assert cook.stepTimer(steps.get(0), "5 min", 300) && !cook.stepTimer(steps.get(0), "5 min", 300) : "The same time in another step is another timer";
         List<String> labels = new ArrayList<>();
         for (Timers.Timer timer : cook.timers()) labels.add(timer.label);
         assert labels.equals(Arrays.asList("Step 4 · 5 min", "Step 1 · 5 min")) : labels;
@@ -1929,6 +1948,8 @@ public final class CookTest {
         cook.next();
         cook.execute("startStepTimer");
         assert cook.timers().size() == 4 && "Step 2 · 10 minutes".equals(cook.timers().get(3).label) : cook.timers().get(3).label;
+        // Touched on a row the steps no longer have, it still starts, and is named for none of them.
+        assert cook.stepTimer(GONE, "4 min", 240) && "4 min".equals(cook.timers().get(0).label) : cook.timers().get(0).label;
 
         // Read by itself: the step that comes to hand, but not one folded ahead of its turn.
         Map<String, Object> aloud = onOnePage();
@@ -1939,19 +1960,19 @@ public final class CookTest {
         cooking();
         assert ui.spoken.equals(Arrays.asList("Mix 200 g flour for 5 min.")) : ui.spoken;
         int silences = ui.silences;
-        cook.fold(2);
+        fold(2);
         assert ui.spoken.size() == 1 && ui.silences == silences : "The reading of the step at hand goes on";
-        cook.fold(0);
+        fold(0);
         assert ui.spoken.size() == 2 && "Knead for 10 minutes.".equals(ui.spoken.get(1)) && ui.silences == silences + 1;
-        cook.fold(1);
+        fold(1);
         assert ui.spoken.size() == 3 && "Boil 300 ml milk for 5 min.".equals(ui.spoken.get(2));
-        cook.fold(3);
+        fold(3);
         assert ui.spoken.size() == 3 && ui.silences == silences + 3 : "Done with it, so nothing more is read";
-        cook.fold(3);
+        fold(3);
         assert ui.spoken.size() == 4 && "Boil 300 ml milk for 5 min.".equals(ui.spoken.get(3));
         cook.read();
         assert ui.spoken.size() == 5;
-        cook.fold(0);
+        fold(0);
         assert ui.spoken.size() == 6 && "Mix 200 g flour for 5 min.".equals(ui.spoken.get(5)) : "Opened again, it is the step at hand";
     }
 
@@ -1963,11 +1984,16 @@ public final class CookTest {
         cook.next();
         cook.next();
         assertAt(3, 0, 1);
+        Model.Step row = ui.model.steps.get(0);
         // Back on one step at a time at the same step, and on one page again with those before it done.
         cook.configure(settings());
+        cook.fold(row);
         assertAt(3);
         assert ui.model.steps == null;
+        cook.next();
         cook.configure(onOnePage());
+        assertAt(4, 0, 1, 2);
+        cook.previous();
         assertAt(3, 0, 1);
         assert ui.model.steps.size() == 4;
         ui.run(Cook.SAVE_AFTER_MS);
@@ -2001,7 +2027,7 @@ public final class CookTest {
         fresh(onOnePage());
         source.recipe = fourSteps();
         cooking();
-        cook.fold(2);
+        fold(2);
         cook.home();
         cook.askEnd();
         assert String.format(Strings.ENGLISH.endAsk, "Pancakes", 1).equals(ui.model.confirm) : ui.model.confirm;
@@ -2012,7 +2038,7 @@ public final class CookTest {
         cook.confirm(true);
         net.runAll();
         assertAt(1, 2);
-        cook.fold(0);
+        fold(0);
         assertAt(2, 0, 2);
         // The layout changed while it was set aside, either way.
         cook.home();
@@ -2057,10 +2083,12 @@ public final class CookTest {
         assert ui.model.pageCount == 3 && ui.model.steps.size() == 3;
         cook.next();
         assertAt(3, 0, 1);
+        assert cook.stepTimer(ui.model.steps.get(2), "10 min", 600);
         cook.configure(onOnePage());
         net.runAll();
         assertAt(5, 0, 1, 2, 3);
-        cook.fold(4);
+        assert "Step 3 · 10 min".equals(cook.timers().get(0).label) && cook.stepTimer(ui.model.steps.get(2), "10 min", 600) : "Another step has that number now, and its own timer";
+        fold(4);
         cook.configure(whole);
         net.runAll();
         assertAt(3, 0, 1, 2);

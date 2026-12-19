@@ -249,7 +249,7 @@ final class CookView extends FrameLayout {
                 return new RecipeScreen(parts, actions, images, current.strings, wide, height);
             case STEP:
                 if (current.steps != null) return new MethodScreen(parts, actions, images, current.strings, current.showsPlan, wide, width, height, ingredientsOpen, timerViews::openSheet, this::underFingerChanged);
-                return new StepScreen(parts, actions, images, current.strings, current.showsPlan, wide, height, ingredientsOpen, timerViews::openSheet, timerViews.strip());
+                return new StepScreen(parts, actions, images, current.strings, current.showsPlan, wide, width, height, ingredientsOpen, timerViews::openSheet, timerViews.strip());
             case FINISH:
                 return new FinishScreen(parts, actions, images, current.strings, current.showsPlan, height);
             default:

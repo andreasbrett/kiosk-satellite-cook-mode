@@ -15,6 +15,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -77,7 +78,7 @@ final class MethodScreen implements Screen {
         this.panelOpen = panelOpen;
         this.openTimers = openTimers;
         this.moved = moved;
-        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, false, actions::backToRecipe, openTimers, wide ? null : this::togglePanel);
+        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, widthPx, false, actions::backToRecipe, openTimers, wide ? null : this::togglePanel);
 
         // The ingredients as on the recipe's own page, where the cook has just seen them.
         ingredients = new IngredientList(parts, actions, "surface");
@@ -139,7 +140,8 @@ final class MethodScreen implements Screen {
         if (built) scroll.reveal(next, false, false);
         else if (opened != null) scroll.reveal(opened, true, true);
         else if (onward) scroll.reveal(next, false, true);
-        if (folds) moved.run();
+        // Rows made again can have another step where the finger is.
+        if (folds || built) moved.run();
     }
 
     private void build(Model model, int size) {
@@ -176,7 +178,7 @@ final class MethodScreen implements Screen {
     }
 
     /** A timer the step names starts once. Pressing it again shows how it is doing. */
-    private void startOrShow(int step, StepText.Run timer) {
+    private void startOrShow(Model.Step step, StepText.Run timer) {
         if (!actions.stepTimer(step, timer.text, timer.seconds)) openTimers.run();
     }
 
@@ -189,6 +191,8 @@ final class MethodScreen implements Screen {
         private final View done;
         private final TextView name;
         private final LinearLayout body;
+        /** The step's photos, or null when it has none. */
+        private final StepPhotos photos;
 
         Row(Model.Step step, Model model, int size) {
             Strings strings = model.strings;
@@ -222,27 +226,27 @@ final class MethodScreen implements Screen {
                 title.setPadding(0, level(title), 0, 0);
                 body.addView(title, parts.wide());
             }
-            StepWords words = new StepWords(parts, size, 500, timer -> startOrShow(index, timer));
+            StepWords words = new StepWords(parts, size, 500, timer -> startOrShow(step, timer));
             words.keepSize(size, WORDS_LEAST_SP);
             words.show(step.runs, strings.startTimer);
             words.setPadding(0, step.title.isEmpty() ? level(words) : parts.px(2), 0, parts.px(WORDS_REACH_DP));
             if (words.length() > 0) body.addView(words, parts.wide());
             if (step.ownTimer != null) {
                 FlowLayout chips = new FlowLayout(parts.context(), parts.px(8), parts.px(StepScreen.CHIP_REACH_DP));
-                chips.addView(parts.timerChip(step.ownTimer, () -> startOrShow(index, step.ownTimer)));
+                chips.addView(parts.timerChip(step.ownTimer, () -> startOrShow(step, step.ownTimer)));
                 body.addView(chips, parts.wide());
             }
             // Where the ingredients are a button away, a step says which of them it takes.
-            String takes = wide ? "" : takes(step, model);
-            if (!takes.isEmpty()) body.addView(parts.text(takes, 15, 400, "onSurfaceVariant", 0), after());
+            List<String> takes = wide ? Collections.<String>emptyList() : takes(step, model);
+            if (!takes.isEmpty()) body.addView(parts.text(String.join(" · ", takes), 15, 400, "onSurfaceVariant", 0), after());
             if (!step.fixedNote.isEmpty()) {
                 TextView note = parts.fixedNote();
                 note.setText(step.fixedNote);
                 note.setVisibility(View.VISIBLE);
                 body.addView(note, after());
             }
-            if (!step.pictures.isEmpty()) {
-                StepPhotos photos = new StepPhotos(parts, images, actions::imageHeaders, null);
+            photos = step.pictures.isEmpty() ? null : new StepPhotos(parts, images, actions::imageHeaders, null);
+            if (photos != null) {
                 photos.show(step.pictures);
                 LinearLayout.LayoutParams photosAt = new LinearLayout.LayoutParams(Parts.MATCH, Math.min(parts.px(PHOTOS_MOST_DP), height * PHOTOS_SHARE_PERCENT / 100));
                 photosAt.bottomMargin = parts.px(WORDS_REACH_DP);
@@ -253,7 +257,10 @@ final class MethodScreen implements Screen {
             StringBuilder spoken = new StringBuilder(strings.stepWord).append(' ').append(step.number);
             if (!step.title.isEmpty()) spoken.append(", ").append(step.title);
             String shortly = spoken.toString();
-            String whole = spoken.append(". ").append(words.getText()).toString();
+            spoken.append(". ").append(words.getText());
+            if (!takes.isEmpty()) spoken.append('\n').append(String.join(", ", takes));
+            if (!step.fixedNote.isEmpty()) spoken.append('\n').append(step.fixedNote);
+            String whole = spoken.toString();
             // TalkBack reads the row as one thing to tick off, and has the timers in its words as actions on it.
             line.setAccessibilityDelegate(new View.AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
@@ -269,7 +276,7 @@ final class MethodScreen implements Screen {
                     return !folded && words.startOffered(action) || super.performAccessibilityAction(host, action, arguments);
                 }
             });
-            Parts.onTap(line, () -> actions.fold(index));
+            Parts.onTap(line, () -> actions.fold(step));
         }
 
         void show(boolean fold, boolean hand) {
@@ -301,14 +308,10 @@ final class MethodScreen implements Screen {
             return Math.max(0, Math.round(parts.px(Parts.NUMBER_DP) / 2f + metrics.top + text.getTextSize() * LETTER_MIDDLE));
         }
 
-        private String takes(Model.Step step, Model model) {
-            StringBuilder text = new StringBuilder();
-            for (Recipe.Ingredient ingredient : step.ingredients) {
-                if (ingredient.header) continue;
-                if (text.length() > 0) text.append(" · ");
-                text.append(ingredient.line(model.factor, model.strings.language));
-            }
-            return text.toString();
+        private List<String> takes(Model.Step step, Model model) {
+            List<String> lines = new ArrayList<>();
+            for (Recipe.Ingredient ingredient : step.ingredients) if (!ingredient.header) lines.add(ingredient.line(model.factor, model.strings.language));
+            return lines;
         }
     }
 
@@ -344,10 +347,24 @@ final class MethodScreen implements Screen {
 
         @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             super.onLayout(changed, left, top, right, bottom);
-            if (wanted == null || bottom <= top) return;
-            View row = wanted.line;
+            if (bottom <= top) return;
+            if (wanted != null) bring(wanted.line, bottom - top);
             wanted = null;
-            int room = bottom - top;
+            nearPhotos();
+        }
+
+        @Override protected void onScrollChanged(int left, int top, int oldLeft, int oldTop) {
+            super.onScrollChanged(left, top, oldLeft, oldTop);
+            nearPhotos();
+        }
+
+        /** The photos a screenful away or closer are in memory, so they are there by the time the steps are scrolled to them. */
+        private void nearPhotos() {
+            int room = getHeight();
+            for (Row row : rows) if (row.photos != null) row.photos.near(row.line.getBottom() >= getScrollY() - room && row.line.getTop() <= getScrollY() + 2 * room);
+        }
+
+        private void bring(View row, int room) {
             if (inView(row, room)) return;
             int gap = parts.px(GAP_DP);
             int before = parts.px(BEFORE_DP);

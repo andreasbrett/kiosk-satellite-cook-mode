@@ -18,6 +18,8 @@ final class CookingFrame {
     private static final long MOVE_GAP_MS = 350L;
     /** Next's label and arrow sit together this far apart, with the button's own padding as the least on each side. */
     private static final int NEXT_PADDING_DP = 20;
+    /** Below this width, as on a phone, the tools and Next do not fit beside each other, and Next has a row of its own under them. */
+    private static final int ONE_ROW_FROM_DP = 500;
     /** The progress bar's thickness. */
     private static final int METER_DP = 6;
 
@@ -43,7 +45,7 @@ final class CookingFrame {
     private String shownImage;
     private long lastMove;
 
-    CookingFrame(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean withPlan, boolean wide, boolean numbered, Runnable back, Runnable openTimers, Runnable togglePanel) {
+    CookingFrame(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean withPlan, boolean wide, int widthPx, boolean numbered, Runnable back, Runnable openTimers, Runnable togglePanel) {
         this.parts = parts;
         this.actions = actions;
         this.images = images;
@@ -132,12 +134,16 @@ final class CookingFrame {
             line.addView(progress, progressAt);
             line.addView(next, parts.wrap());
             bar.addView(line, parts.wide());
-        } else {
+        } else if (widthPx >= parts.px(ONE_ROW_FROM_DP)) {
             bar.addView(progress, parts.wide());
             LinearLayout line = parts.row();
             line.addView(tools, parts.fill(1));
             line.addView(next, parts.wrap());
             bar.addView(line, parts.wide(8));
+        } else {
+            bar.addView(progress, parts.wide());
+            bar.addView(tools, parts.wide(8));
+            bar.addView(next, parts.wide(8));
         }
         page.addView(bar, parts.wide());
     }

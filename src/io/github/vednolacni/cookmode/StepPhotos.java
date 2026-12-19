@@ -40,6 +40,8 @@ final class StepPhotos extends ViewGroup {
     /** How wide each photo was last asked for, or 0 for one not asked for yet. */
     private final int[] asked = new int[MOST];
     private boolean asking;
+    /** Whether these are on the screen or not far from it. */
+    private boolean near = true;
 
     /** words is the view with the step's words, which this lays out with the photos, or null for the photos alone. */
     StepPhotos(Parts parts, Images images, Function<String, Map<String, String>> headers, View words) {
@@ -74,6 +76,16 @@ final class StepPhotos extends ViewGroup {
 
     boolean hasPhotos() {
         return !shown.isEmpty();
+    }
+
+    /**
+     * Whether the photos are on the screen or not far from it. A long recipe can have more of them than an old tablet has
+     * memory for, so those far from it are let go, and come back from the tablet's own copies as they come near.
+     */
+    void near(boolean now) {
+        if (near == now) return;
+        near = now;
+        askSoon();
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -115,7 +127,7 @@ final class StepPhotos extends ViewGroup {
             int[] fitted = picture == null ? cell : PhotoGrid.fit(cell, picture.getIntrinsicWidth(), picture.getIntrinsicHeight());
             if (listed != null) {
                 fitted = listed[i];
-                // The photos of every step are in memory at once, so each is read no wider than it is shown.
+                // Several steps have theirs in memory at once, so each is read for the width it is shown at.
                 wanted[i] = fitted[2] - fitted[0];
             }
             // Where reading goes from right to left, the first photo is the one on the right.
@@ -133,11 +145,14 @@ final class StepPhotos extends ViewGroup {
             photos.get(i).layout(at[i][0], at[i][1], at[i][2], at[i][3]);
             wants |= missing(i);
         }
-        if (wants && !asking) {
-            asking = true;
-            // Not from within the layout: a picture that is here already goes into its view at once, which asks for another.
-            post(() -> Parts.guard(this::ask));
-        }
+        if (wants) askSoon();
+    }
+
+    private void askSoon() {
+        if (asking) return;
+        asking = true;
+        // Not from within the layout: a picture that is here already goes into its view at once, which asks for another.
+        post(() -> Parts.guard(this::ask));
     }
 
     /** The photos' own widths and heights, with zeros for those that are not here. */
@@ -162,7 +177,7 @@ final class StepPhotos extends ViewGroup {
 
     /** Whether a photo is not asked for yet, or was asked for much smaller than its room is now. */
     private boolean missing(int index) {
-        return wanted[index] > 0 && (asked[index] == 0 || wanted[index] > asked[index] * 5 / 4);
+        return near && wanted[index] > 0 && (asked[index] == 0 || wanted[index] > asked[index] * 5 / 4);
     }
 
     private void ask() {
@@ -172,6 +187,10 @@ final class StepPhotos extends ViewGroup {
         if (!isAttachedToWindow()) return;
         boolean first = true;
         for (int i = 0; i < photos.size(); i++) {
+            if (!near) {
+                images.load(photos.get(i), null, headers, 0);
+                asked[i] = 0;
+            }
             if (!missing(i)) continue;
             // Among other steps' photos these go in the order they were asked for, from the top of the list down.
             if (first && words != null) images.newest();

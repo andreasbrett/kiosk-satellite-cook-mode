@@ -82,7 +82,7 @@ final class StepScreen implements Screen {
         }
     }
 
-    StepScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean withPlan, boolean wide, int heightPx, boolean panelOpen, Runnable openTimers, View strip) {
+    StepScreen(Parts parts, Ui.Actions actions, Images images, Strings strings, boolean withPlan, boolean wide, int widthPx, int heightPx, boolean panelOpen, Runnable openTimers, View strip) {
         this.parts = parts;
         this.actions = actions;
         this.panelOpen = panelOpen;
@@ -90,7 +90,7 @@ final class StepScreen implements Screen {
         this.strip = strip;
         peeks = heightPx >= parts.px(PEEKS_FROM_DP);
         shortPeeks = heightPx < parts.px(WHOLE_PEEKS_FROM_DP);
-        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, true, actions::previous, openTimers, this::togglePanel);
+        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, widthPx, true, actions::previous, openTimers, this::togglePanel);
         Runnable forward = () -> frame.move(actions::next);
         Runnable backward = () -> frame.move(actions::previous);
 
@@ -165,8 +165,9 @@ final class StepScreen implements Screen {
         frame.show(model, model.stepTitle.isEmpty() ? step : step + " · " + model.stepTitle);
         swipes.on(model.swipes);
 
-        // A step change or new servings means new words. Anything else, such as ticking an ingredient, leaves the page be.
-        String showing = model.pageNumber + "|" + model.factor + "|" + model.textSize + "|" + model.textMost + "|" + model.stepPictures;
+        // A step change, steps split otherwise or new servings mean new words. Anything else, such as ticking an ingredient,
+        // leaves the page be.
+        String showing = model.pageNumber + "/" + model.pageCount + "|" + model.factor + "|" + model.textSize + "|" + model.textMost + "|" + model.stepPictures;
         if (!showing.equals(shownStep)) {
             shownStep = showing;
             showStep(model);
