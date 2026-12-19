@@ -87,6 +87,8 @@ public final class TextTest {
         // Beside the words on a tablet lying down, also with the ingredients open, and under them on one standing up.
         assert PhotoGrid.beside(1168, 516, 24, 12) && PhotoGrid.beside(796, 516, 24, 12) && !PhotoGrid.beside(688, 950, 24, 12) && !PhotoGrid.beside(700, 650, 24, 12);
         assert PhotoGrid.besideWidth(1168, 24) == 520 && PhotoGrid.underHeight(950, 12) == 469 && PhotoGrid.besideWidth(10, 24) == 0;
+        // Among all the steps, a step's photos take the width of a line of them and no more.
+        assert PhotoGrid.inLine(1, 210, 8) == 280 && PhotoGrid.inLine(2, 210, 8) == 568 && PhotoGrid.inLine(0, 210, 8) == 0;
         // One photo has the room. Two stand side by side in a wide room and one over the other in a tall one.
         assert PhotoGrid.columns(1, 520, 516, 8) == 1 && PhotoGrid.columns(2, 1000, 400, 8) == 2 && PhotoGrid.columns(2, 400, 1000, 8) == 1;
         assert PhotoGrid.columns(4, 800, 600, 8) == 2 && PhotoGrid.columns(6, 1200, 500, 8) == 3 && PhotoGrid.columns(0, 800, 600, 8) == 1;

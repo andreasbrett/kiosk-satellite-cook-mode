@@ -33,6 +33,8 @@ final class MethodScreen implements Screen {
     private static final float WORDS_SHARE = 0.75f;
     private static final int WORDS_LEAST_SP = 14;
     private static final int ROW_PADDING_DP = 8;
+    /** The room under a step's words is theirs, so a touch just under a timer in their last line still lands on it. */
+    private static final int WORDS_REACH_DP = 8;
     /** How much stays in view of what is before a step that was brought into view: a folded step and the gap after it. */
     private static final int BEFORE_DP = 56;
     private static final int GAP_DP = 4;
@@ -217,33 +219,33 @@ final class MethodScreen implements Screen {
             body = parts.column();
             if (!step.title.isEmpty()) {
                 TextView title = parts.text(step.title, 18, 700, "onSurface", 2);
-                body.addView(title, level(title));
+                title.setPadding(0, level(title), 0, 0);
+                body.addView(title, parts.wide());
             }
             StepWords words = new StepWords(parts, size, 500, timer -> startOrShow(index, timer));
             words.keepSize(size, WORDS_LEAST_SP);
             words.show(step.runs, strings.startTimer);
-            if (words.length() > 0) body.addView(words, step.title.isEmpty() ? level(words) : parts.wide(2));
+            words.setPadding(0, step.title.isEmpty() ? level(words) : parts.px(2), 0, parts.px(WORDS_REACH_DP));
+            if (words.length() > 0) body.addView(words, parts.wide());
             if (step.ownTimer != null) {
-                // The chip's reach is padding of its own, taken back from the gap above it.
                 FlowLayout chips = new FlowLayout(parts.context(), parts.px(8), parts.px(StepScreen.CHIP_REACH_DP));
                 chips.addView(parts.timerChip(step.ownTimer, () -> startOrShow(index, step.ownTimer)));
-                body.addView(chips, parts.wide(8 - StepScreen.CHIP_REACH_DP));
+                body.addView(chips, parts.wide());
             }
             // Where the ingredients are a button away, a step says which of them it takes.
             String takes = wide ? "" : takes(step, model);
-            if (!takes.isEmpty()) body.addView(parts.text(takes, 15, 400, "onSurfaceVariant", 0), parts.wide(6));
+            if (!takes.isEmpty()) body.addView(parts.text(takes, 15, 400, "onSurfaceVariant", 0), after());
             if (!step.fixedNote.isEmpty()) {
                 TextView note = parts.fixedNote();
                 note.setText(step.fixedNote);
                 note.setVisibility(View.VISIBLE);
-                body.addView(note, parts.wide(6));
+                body.addView(note, after());
             }
             if (!step.pictures.isEmpty()) {
                 StepPhotos photos = new StepPhotos(parts, images, actions::imageHeaders, null);
                 photos.show(step.pictures);
                 LinearLayout.LayoutParams photosAt = new LinearLayout.LayoutParams(Parts.WRAP, Math.min(parts.px(PHOTOS_MOST_DP), height * PHOTOS_SHARE_PERCENT / 100));
-                photosAt.topMargin = parts.px(8);
-                photosAt.bottomMargin = parts.px(4);
+                photosAt.bottomMargin = parts.px(WORDS_REACH_DP);
                 body.addView(photos, photosAt);
             }
             line.addView(body, beside());
@@ -286,12 +288,17 @@ final class MethodScreen implements Screen {
             return at;
         }
 
-        /** Where a first line goes so that its letters stand level with the number in its circle. */
-        private LinearLayout.LayoutParams level(TextView text) {
-            Paint.FontMetrics metrics = text.getPaint().getFontMetrics();
+        /** A line under the words, as far from what comes after it as the words are. */
+        private LinearLayout.LayoutParams after() {
             LinearLayout.LayoutParams at = parts.wide();
-            at.topMargin = Math.max(0, Math.round(parts.px(Parts.NUMBER_DP) / 2f + metrics.top + text.getTextSize() * LETTER_MIDDLE));
+            at.bottomMargin = parts.px(WORDS_REACH_DP);
             return at;
+        }
+
+        /** How far down a first line starts so that its letters stand level with the number in its circle. */
+        private int level(TextView text) {
+            Paint.FontMetrics metrics = text.getPaint().getFontMetrics();
+            return Math.max(0, Math.round(parts.px(Parts.NUMBER_DP) / 2f + metrics.top + text.getTextSize() * LETTER_MIDDLE));
         }
 
         private String takes(Model.Step step, Model model) {

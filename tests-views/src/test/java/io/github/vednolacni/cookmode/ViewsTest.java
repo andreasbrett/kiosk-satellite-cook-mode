@@ -2709,6 +2709,488 @@ public final class ViewsTest {
         }
     }
 
+    // Every step on one page beside the ingredients.
+
+    private static Map<String, Object> onOnePage(String language) {
+        Map<String, Object> values = settings(language);
+        values.put("stepLayout", "All on one page");
+        return values;
+    }
+
+    /** The scrolling list with every step, or null where each step has the screen to itself. */
+    private ScrollView steps() {
+        return steps(content);
+    }
+
+    private static ScrollView steps(View view) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof ScrollView && view.getClass().getName().startsWith(MethodScreen.class.getName())) return (ScrollView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = steps(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** A step's row on that page, by its number. The note for them all stands before the first. */
+    private View row(int number) {
+        ScrollView steps = steps();
+        assertNotNull("no page with every step", steps);
+        return ((ViewGroup) steps.getChildAt(0)).getChildAt(number);
+    }
+
+    /** The circle with a step's number, or with a check mark once it is folded. Its words and their timers are well away from it. */
+    private View circle(int number) {
+        return ((ViewGroup) row(number)).getChildAt(0);
+    }
+
+    /** The numbers of the folded steps, as TalkBack hears of them. */
+    private String folds() {
+        StringBuilder numbers = new StringBuilder();
+        int count = ((ViewGroup) steps().getChildAt(0)).getChildCount();
+        for (int i = 1; i < count; i++) {
+            AccessibilityNodeInfo node = row(i).createAccessibilityNodeInfo();
+            assertTrue("a step is ticked off like an ingredient", node.isCheckable());
+            if (node.isChecked()) numbers.append(numbers.length() == 0 ? "" : " ").append(i);
+        }
+        return numbers.toString();
+    }
+
+    private List<String> timerLabels() {
+        List<String> labels = new ArrayList<>();
+        for (Timers.Timer timer : cook.timers()) labels.add(timer.label);
+        return labels;
+    }
+
+    /** What moves by itself comes to rest: a scroll goes on only as the page is drawn. */
+    private void rest() {
+        Bitmap bitmap = Bitmap.createBitmap(content.getWidth(), content.getHeight(), Bitmap.Config.ARGB_8888);
+        for (int i = 0; i < 4; i++) {
+            later(150);
+            content.draw(new Canvas(bitmap));
+        }
+        layout();
+    }
+
+    private void startGoulash() {
+        open();
+        tap(find("Goveji golaž"));
+        tap(find(s.startCooking));
+        later(400);
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void everyStepStandsBesideTheIngredients() {
+        everyStep("all-land", true, "Slovenščina");
+    }
+
+    @Test @Config(sdk = 27, qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void everyStepStandsBesideTheIngredientsOnAndroid8() {
+        everyStep("all-android8", false, "English");
+    }
+
+    private void everyStep(String shots, boolean dark, String language) {
+        begin(shots, dark, onOnePage(language));
+        startGoulash();
+        assertNotNull(find("1 / 7"));
+        TextView onions = containing("Čebulo drobno");
+        TextView beef = find("goveje meso, za golaž");
+        assertNotNull("the ingredients are there from the start", beef);
+        assertNotNull(find(s.ingredients));
+        assertTrue("to the left of the steps", frame(enclosingScroll(beef))[2] <= frame(steps())[0]);
+        assertNull("so no button opens them", described(s.ingredients));
+        for (String words : new String[] {"Dodaj meso", "Dolij vodo", "Medtem pripravi", "Golažu dodaj", "Poskusi in po potrebi", "Postrezi s polento"}) assertNotNull(words, containing(words));
+        assertEquals("a title that goes for three parts of a step is said once", 1, count(content, text -> text.equals("Priloga in zaključek")));
+        assertNotNull("a time the words do not name is a chip under them", find("5 min"));
+        assertNotNull("how many it is for", find(s.servings(4, "")));
+        assertSame("the step at hand has the teal number", circle(1), stepNumber().getParent());
+        assertEquals("smaller than a step that has the screen to itself", 21, sizeOf(onions));
+        assertNextTogether();
+        shot("1-steps");
+        assertReadable("1-steps");
+
+        // An ingredient ticked off leaves the steps as they are.
+        ScrollView steps = steps();
+        steps.scrollTo(0, theme.px(30));
+        layout();
+        tap(beef);
+        assertTrue((beef.getPaintFlags() & Paint.STRIKE_THRU_TEXT_FLAG) != 0);
+        assertEquals(theme.px(30), steps.getScrollY());
+        assertSame(onions, containing("Čebulo drobno"));
+        steps.scrollTo(0, 0);
+        layout();
+
+        // A timer starts for the step it stands in, whichever is at hand, and folds nothing.
+        tapChip(onions);
+        assertTrue(timerLabels().toString(), timerLabels().contains(s.stepWord + " 1 · 10–15 minut"));
+        TextView stew = containing("Dolij vodo");
+        reveal(stew);
+        tapChip(stew);
+        assertTrue(timerLabels().toString(), timerLabels().contains(s.stepWord + " 3 · 1 uro 30 minut"));
+        assertEquals("", folds());
+        assertNotNull(find("1 / 7"));
+        tapChip(stew);
+        assertEquals("a second touch starts no second one", 2, cook.timers().size());
+        assertNotNull("and shows how it is doing", find(s.newTimer));
+        tapAt(4, 4);
+        assertNull(find(s.newTimer));
+        tap(find("5 min"));
+        assertTrue(timerLabels().toString(), timerLabels().contains(s.stepWord + " 7 · 5 min"));
+        assertEquals("", folds());
+        for (Timers.Timer timer : cook.timers()) cook.cancelTimer(timer.id);
+        settle();
+
+        // A touch folds a step to its number and its name, as done, and the first one not folded is at hand.
+        tap(circle(1));
+        assertEquals("1", folds());
+        assertNull(containing("Čebulo drobno"));
+        assertNotNull(find(s.stepWord + " 1 · Čebula"));
+        assertNotNull(find("2 / 7"));
+        assertSame(circle(2), stepNumber().getParent());
+        tap(circle(4));
+        assertEquals("done ahead of its turn", "1 4", folds());
+        assertNotNull(find(s.stepWord + " 4 · Priloga in zaključek"));
+        assertNotNull("the step at hand stays", find("2 / 7"));
+        steps().scrollTo(0, 0);
+        shot("2-folded");
+        assertReadable("2-folded");
+        // Another opens it again, on its words too.
+        tap(find(s.stepWord + " 1 · Čebula"));
+        assertEquals("4", folds());
+        assertNotNull(containing("Čebulo drobno"));
+        assertSame(circle(1), stepNumber().getParent());
+
+        // Next is done with the step at hand and passes the one done before.
+        View next = find(s.nextStep);
+        for (String[] then : new String[][] {{"1 4", "2 / 7"}, {"1 2 4", "3 / 7"}, {"1 2 3 4", "5 / 7"}}) {
+            later(400);
+            tap(next);
+            assertEquals(then[0], folds());
+            assertNotNull(then[1] + " but " + counter(), find(then[1]));
+        }
+        assertSame(next, find(s.nextStep));
+
+        // The arrow leads to the recipe from any step, and the page is as it was on the way back.
+        tap(described(s.back));
+        assertNull(steps());
+        tap(find(String.format(s.continueAt, 5)));
+        assertEquals("1 2 3 4", folds());
+        assertInView(row(5));
+        later(400);
+        tap(find(s.nextStep));
+        later(400);
+        tap(find(s.nextStep));
+        assertNull("the last one", find(s.nextStep));
+        later(400);
+        tap(find(s.finish));
+        assertNotNull(find(s.enjoy));
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void aPressThatLandsTwiceFoldsOneStep() {
+        begin("all-twice", true, onOnePage("English"));
+        startGoulash();
+        // On the number, where the check mark of the folded step comes up.
+        doubleTap(circle(1));
+        assertEquals("1", folds());
+        // Low on a step, where the next one comes up.
+        later(400);
+        float[] at = frame(row(2));
+        float[] low = {at[0] + theme.px(30), at[3] - theme.px(4)};
+        touch(low);
+        touch(low);
+        settle();
+        assertEquals("1 2", folds());
+    }
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void theStepAtHandIsWholeInViewOnASmallTablet() {
+        begin("all-small", false, onOnePage("English"));
+        startGoulash();
+        shot("1-steps");
+        assertReadable("1-steps");
+        for (int done = 1; done < 7; done++) {
+            later(400);
+            tap(find(s.nextStep));
+            rest();
+            assertSame(circle(done + 1), stepNumber().getParent());
+            assertInView(row(done + 1));
+            if (done == 4) {
+                assertTrue("the step before it is in view too", frame(row(done))[3] > frame(steps())[1]);
+                shot("2-onward");
+                assertReadable("2-onward");
+            }
+        }
+
+        // Opened again at the lower edge, a step comes whole into view.
+        steps().scrollTo(0, 0);
+        layout();
+        float[] at = frame(row(5));
+        assertTrue("it is in view while folded", at[3] <= frame(steps())[3]);
+        tapAt(at[0] + theme.px(30), at[1] + theme.px(26));
+        assertEquals("1 2 3 4 6", folds());
+        rest();
+        assertInView(row(5));
+        assertTrue("and no further than that", steps().getScrollY() < row(4).getTop());
+
+        // The first timer takes a row above the page, and the step at hand stays whole in view.
+        steps().scrollTo(0, row(5).getBottom() - steps().getHeight());
+        layout();
+        int room = steps().getHeight();
+        cook.startTimer("Sauce", 600);
+        rest();
+        assertTrue("the timer has its row", steps().getHeight() < room);
+        assertInView(row(5));
+
+        // A step someone scrolled to is left where it is.
+        steps().scrollTo(0, 0);
+        layout();
+        for (Timers.Timer timer : cook.timers()) cook.cancelTimer(timer.id);
+        rest();
+        assertEquals(0, steps().getScrollY());
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi")
+    public void onAStandingTabletTheIngredientsAreAButtonAway() {
+        begin("all-port", true, onOnePage("Slovenščina"));
+        startGoulash();
+        assertNull(find("goveje meso, za golaž"));
+        assertNotNull("so a step says what it takes", containing("500 g čebula · 30 g mast"));
+        assertNotNull(containing("Postrezi s polento"));
+        shot("1-steps");
+        assertReadable("1-steps");
+        assertFalse(described(s.ingredients).isSelected());
+        tap(described(s.ingredients));
+        assertTrue(described(s.ingredients).isSelected());
+        assertNotNull(find("goveje meso, za golaž"));
+        assertNull("they take the steps' place", steps());
+        shot("2-ingredients");
+        assertReadable("2-ingredients");
+        // Next goes on meanwhile, and the open list stays open on the way to the recipe and back.
+        tap(find(s.nextStep));
+        assertNotNull(find("2 / 7"));
+        tap(described(s.back));
+        tap(find(String.format(s.continueAt, 2)));
+        assertTrue(described(s.ingredients).isSelected());
+        assertNull(steps());
+        tap(described(s.ingredients));
+        assertEquals("1", folds());
+        assertInView(row(2));
+    }
+
+    /** The layout changes as soon as its setting does, at the same step. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theOtherWayToShowTheStepsComesAtOnce() {
+        begin("all-switch", true, settings("English"));
+        startGoulash();
+        tap(find(s.nextStep));
+        tap(described(s.ingredients));
+        assertNull(steps());
+        cook.configure(onOnePage("English"));
+        settle();
+        assertEquals("1", folds());
+        assertSame(circle(2), stepNumber().getParent());
+        cook.configure(settings("English"));
+        settle();
+        assertNull(steps());
+        assertNotNull(find("2 / 7"));
+        assertEquals("2", stepNumber().getText().toString());
+        assertTrue("the list beside the step is as it was left", described(s.ingredients).isSelected());
+        // A turned tablet keeps the folds, and the two columns go with the width.
+        cook.configure(onOnePage("English"));
+        settle();
+        assertNotNull(find("goveje meso, za golaž"));
+        int width = content.getWidth();
+        int height = content.getHeight();
+        tap(circle(3));
+        for (int i = 0; i < 2; i++) {
+            layout(height, width);
+            idle();
+        }
+        assertTrue("there is room for one of them, and the list was open", described(s.ingredients).isSelected());
+        assertNull(steps());
+        tap(described(s.ingredients));
+        assertNull(find("goveje meso, za golaž"));
+        assertEquals("1 3", folds());
+    }
+
+    @Test @Config(qualifiers = "w720dp-h480dp-land-mdpi")
+    public void aLongTimeChipIsWholeAmongEveryStep() {
+        Map<String, Object> values = onOnePage("English");
+        values.put("textSize", "Extra large");
+        begin("all-long-chip", true, values);
+        List<Recipe.Ingredient> meat = Collections.singletonList(new Recipe.Ingredient(false, 800, "g", "", "goveje meso", "", "", ""));
+        kitchen.put(new Recipe("1", "Goveji golaž", "", "", 4, "", 0, 0, "", "", Arrays.asList(
+            new Recipe.Step("", "Den Deckel auflegen und 1 Stunde und 30 Minuten leise köcheln lassen.", Recipe.Format.PLAIN, meat, 0),
+            new Recipe.Step("", "Ruhen lassen, 5 Minuten", Recipe.Format.PLAIN, Collections.<Recipe.Ingredient>emptyList(), 0))));
+        startGoulash();
+        TextView words = containing("Stunde");
+        Spanned text = (Spanned) words.getText();
+        assertEquals("one chip for the whole time", 1, text.getSpans(0, text.length(), ChipSpan.class).length);
+        float line = words.getWidth() - words.getTotalPaddingLeft() - words.getTotalPaddingRight();
+        assertTrue("the chip is cut off", ChipSpan.widest(text, words.getPaint()) <= line);
+        assertTrue("it did not fit at the chosen size", sizeOf(words) < 26);
+        assertTrue(sizeOf(words) >= 14);
+        TextView rest = containing("Ruhen");
+        assertEquals("the other steps keep theirs", 26, sizeOf(rest));
+        shot("steps");
+
+        // A thick finger just under a chip, in the last line too, starts its timer rather than folding the step.
+        reveal(rest);
+        float[] at = chipCenter(rest);
+        float[] frame = frame(rest);
+        tapAt(at[0], frame[3] - theme.px(1));
+        assertEquals(1, cook.timers().size());
+        assertEquals("", folds());
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void everyStepShowsItsPhotosUnderItsWords() {
+        begin("all-photos", true, onOnePage("Slovenščina"));
+        kitchen.put(photographed(kitchen.pictures + "/31.png"));
+        startGoulash();
+        settle();
+        List<ImageView> photos = stepPhotos();
+        assertEquals(4, photos.size());
+        for (ImageView photo : photos) {
+            reveal(photo);
+            assertWholePhoto(photo, 640, 400);
+        }
+        steps().scrollTo(0, 0);
+        layout();
+        TextView words = containing("Čebulo drobno");
+        assertTrue("under the words", frame(photos.get(0))[1] >= frame(words)[3] - 1);
+        assertEquals("from where they begin", frame(words)[0], frame(photos.get(0))[0], 2);
+        assertTrue("two stand side by side", frame(photos.get(1))[2] <= frame(photos.get(2))[0]);
+        assertEquals(frame(photos.get(1))[1], frame(photos.get(2))[1], 1);
+        assertTrue("the top ones come first", picturesAsked.indexOf("31") < picturesAsked.indexOf("34"));
+        shot("steps");
+        tap(photos.get(0));
+        assertEquals("a photo is part of its step", "1", folds());
+        assertEquals(3, stepPhotos().size());
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void talkBackTicksAStepOffAndStartsItsTimers() {
+        begin("all-talkback", true, onOnePage("Slovenščina"));
+        startGoulash();
+        AccessibilityNodeInfo node = row(1).createAccessibilityNodeInfo();
+        assertEquals(android.widget.CheckBox.class.getName(), node.getClassName().toString());
+        assertTrue(node.getContentDescription().toString(), node.getContentDescription().toString().startsWith(s.stepWord + " 1, Čebula. Čebulo drobno"));
+        AccessibilityNodeInfo.AccessibilityAction start = timerAction(node);
+        assertNotNull("the step's timer as an action, among " + node.getActionList(), start);
+        assertEquals(String.format(s.startTimer, "10–15 minut"), start.getLabel().toString());
+        assertTrue(row(1).performAccessibilityAction(start.getId(), null));
+        settle();
+        assertEquals(1, cook.timers().size());
+        assertEquals("", folds());
+        assertTrue(row(1).performClick());
+        settle();
+        assertEquals("1", folds());
+        node = row(1).createAccessibilityNodeInfo();
+        assertEquals("folded, it is only what it is called", s.stepWord + " 1, Čebula", node.getContentDescription().toString());
+        assertNull(timerAction(node));
+        assertFalse("and a timer that is not offered does not start", row(1).performAccessibilityAction(start.getId(), null));
+        assertEquals(1, cook.timers().size());
+    }
+
+    private AccessibilityNodeInfo.AccessibilityAction timerAction(AccessibilityNodeInfo node) {
+        for (AccessibilityNodeInfo.AccessibilityAction action : node.getActionList()) {
+            if (action.getLabel() != null && action.getLabel().toString().startsWith(String.format(s.startTimer, ""))) return action;
+        }
+        return null;
+    }
+
+    /** Which numbers stay as written is said by each step where some of them do change, and once for all of them where none do. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void numbersThatDoNotScaleArePointedOutAmongEveryStep() {
+        begin("all-note", false, onOnePage("Slovenščina"));
+        open();
+        tap(find("Goveji golaž"));
+        tap(described(s.moreServings));
+        tap(find(s.startCooking));
+        String note = String.format(s.fixedNumbers, s.servings(4, ""));
+        assertTrue(containing("Čebulo").getText().toString().contains("37,5 g"));
+        assertNull("only scaled amounts and a time in this step", findText(row(1), text -> text.equals(note)));
+        assertNotNull(findText(row(2), text -> text.equals(note)));
+        assertNull(findText(row(7), text -> text.equals(note)));
+        shot("each");
+        assertReadable("each");
+        tap(described(s.plan));
+        tap(described(s.endCooking));
+
+        // Typed amounts only, and a recipe that lists no ingredients: the steps have the page, in lines an eye can follow.
+        List<Recipe.Ingredient> none = Collections.emptyList();
+        kitchen.put(new Recipe("1", "Goveji golaž", "", "", 4, "", 0, 0, "", "", Arrays.asList(
+            new Recipe.Step("", "Zmešaj 200 g moke in 3 jajca, potem pa testo pusti počivati na toplem, dokler se ne začne dvigovati in se na vrhu pokažejo mehurčki.", Recipe.Format.PLAIN, none, 0),
+            new Recipe.Step("", "Dodaj 2 žlici sladkorja.", Recipe.Format.PLAIN, none, 0))));
+        tap(find("Goveji golaž"));
+        tap(described(s.moreServings));
+        tap(find(s.startCooking));
+        assertEquals(1, count(content, text -> text.equals(note)));
+        assertTrue("above the steps", frame(find(note))[3] <= frame(row(1))[1]);
+        assertNull(find(s.ingredients));
+        float[] at = frame(row(1));
+        assertEquals("in the middle", at[0], content.getWidth() - at[2], 2);
+        assertTrue(at[2] - at[0] <= theme.px(840) + 1);
+        shot("once");
+        assertReadable("once");
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void everyStepReadsInEveryLook() {
+        for (String look : new String[] {"Kiosk Satellite", "Warm kitchen"}) {
+            for (boolean dark : new boolean[] {true, false}) {
+                if (cook != null) {
+                    host.overlays.clear();
+                    content.removeAllViews();
+                    cook.stop();
+                    idle();
+                }
+                Map<String, Object> values = onOnePage("English");
+                values.put("look", look);
+                begin("all-" + (look.startsWith("Warm") ? "warm" : "ks") + (dark ? "-dark" : "-light"), dark, values);
+                open();
+                tap(find("Goveji golaž"));
+                tap(described(s.moreServings));
+                tap(find(s.startCooking));
+                later(400);
+                tap(circle(1));
+                steps().scrollTo(0, 0);
+                shot("steps");
+                assertReadable("steps");
+                steps().scrollTo(0, row(7).getBottom());
+                layout();
+                assertReadable("last-steps");
+            }
+        }
+    }
+
+    /** Every step on one page as the README shows it, with the first one done and what went into it ticked off. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void everyStepForTheReadme() {
+        foodPhotos = true;
+        english = true;
+        begin("readme", true, onOnePage("English"));
+        open();
+        tap(find("Beef goulash"));
+        tap(find(s.startCooking));
+        later(400);
+        tap(find("onions"));
+        tap(find("lard"));
+        enclosingScroll(find("lard")).scrollTo(0, 0);
+        layout();
+        tap(circle(1));
+        steps().scrollTo(0, 0);
+        layout();
+        assertNotNull(containing("Pour in the water"));
+        assertFalse("the photo is in", picturesPending(content));
+        shot("all-steps");
+    }
+
     // The README's screenshots, in English and with food photos.
 
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")

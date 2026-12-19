@@ -2102,6 +2102,7 @@ final class Cook implements Ui.Actions {
         List<StepText.Run> runs = StepText.runs(text);
         StepText.Run ownTimer = null;
         List<Recipe.Ingredient> ingredients = Collections.emptyList();
+        // A step's own ingredients and time belong to its first page. A later one has only the words on it.
         if (at.part == 0) {
             ingredients = step.ingredients;
             if (step.seconds > 0) {
