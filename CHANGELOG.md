@@ -2,7 +2,7 @@
 
 ## 0.5.0
 
-Cards for a native dashboard.
+Cards for a native dashboard. They have yet to be tried by hand on a tablet: if one looks wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
 
 - **Added** three cards for Kiosk Satellite's native dashboards, under **Information** in **Add card**: **Meal plan**, **Cooking now** and **Cooking timers**. A tap on a meal opens its recipe in the panel at the servings planned, a tap on the recipe being cooked opens its step, and a tap anywhere else on a card opens the panel. A timer that rings has its own **Stop** and **+1 min** on the card. What a card says is in the panel's language.
 - **Added** **Kitchen**, a dashboard to start from, under **Start from template**: the meal plan beside a clock, the recipe being cooked and the timers. With Compass navigation a native dashboard can be one of the views, which puts today's meals one swipe away.

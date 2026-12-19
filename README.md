@@ -66,13 +66,15 @@ Also built in:
 - 🔊 **Read aloud**, by the tablet's voice or Home Assistant's.
 - 🏠 **Home Assistant.** Buttons that open the panel, and sensors for the recipe, the step and the timers.
 - 📷 **Photos in the steps**, with Mealie.
-- 📖 **The cook log.** A finished meal goes to Tandoor's cook log, or makes today the last made day in Mealie.
+- 📖 **The cook log.** A finished meal can go to Tandoor's cook log, or make today the last made day in Mealie.
 - 💾 **It remembers** the step and the timers, over a closed panel and over a restart.
 - 💡 **The screen stays on** while you cook, and rests once you have left.
 - 🌍 **English, Slovenian and French**, and the times in German recipes too. [Add your language](CONTRIBUTING.md#adding-a-language).
 
 <details>
 <summary><b>Every feature in detail</b></summary>
+
+All of it in more words:
 
 - **Today's meal, one tap away.** The first page shows today's meals from the meal plan, then the next days. A tap lands on exactly that recipe. The **Cook today's meal** action goes there without any tap, from a gesture or from Home Assistant.
 - **No meal plan needed.** Every recipe is on the same page, with the recently opened ones, with Norish the newest or with Mealie the recently made, and a search. The search has its own keys, Č, Š and Ž included, so it works on a kiosk with no Android keyboard. A household that never plans can turn **Show the meal plan** off, and the recipes take the whole page.
@@ -146,7 +148,7 @@ Any other card of a dashboard can lead to Cook Mode too, with one of these as th
 <details>
 <summary><b>Token or key</b> for Tandoor, Norish and Mealie</summary>
 
-#### With Tandoor
+#### A token for Tandoor
 
 1. Open **Settings > API** and create a token with the scope `read write`.
 2. Copy it right after saving. Tandoor shows it only for a few seconds.
@@ -154,7 +156,7 @@ Any other card of a dashboard can lead to Cook Mode too, with one of these as th
 
 A token with the scope `read` is enough to cook, but Tandoor then refuses the cook log and the recently viewed list.
 
-#### With Norish
+#### A key for Norish
 
 1. Sign in as the user whose meal plan the kitchen follows. Norish shows each user the plan of their whole household, so a household member of its own for the tablets is the safest choice: a key can do anything its user can, also change recipes, and an admin's key reaches Norish's admin settings.
 2. Open **Settings > User > API keys**, create a key, and copy all of it at once. Norish shows it only once. It has 64 letters.
@@ -166,7 +168,7 @@ Norish 0.26 or newer works best, and from 0.26.1 the plan also shows Norish's no
 
 Norish counts its today, its week and its month in its own time zone, which is UTC unless `TZ` is set for its container. Set `TZ` to your own, such as `Europe/Ljubljana`, so its days change at your midnight.
 
-#### With Mealie
+#### A token for Mealie
 
 1. Sign in as the user whose meal plan the kitchen follows. Mealie shows each user the meal plan of their own household and the recipes of their whole group. A token can do anything its user can, also change recipes, so a household member of its own for the tablets is the safest choice.
 2. Open your profile from the menu, choose **API Tokens**, give the token a name, generate it and copy it at once. Mealie shows it only once.
@@ -274,6 +276,8 @@ So an automation can dim the kitchen light when a timer rings, or show today's m
 <details>
 <summary><b>Reading aloud</b>: the tablet's voice or Home Assistant's</summary>
 
+The **Voice** that reads a step is the tablet's or Home Assistant's.
+
 **Tablet voice** uses Android's text-to-speech. Not every tablet has one, few speak Slovenian, and Kiosk Satellite's permissions may keep it from working on Android 11 or newer. The plugin's page says when it cannot speak.
 
 **Home Assistant** calls the kiosk's own action, `esphome.<node>_announce`, with the card turned off. The engine and voice are the ones under **Settings > ESPHome > Announcements** on the kiosk. The plugin works out the node from the device's name, so a kiosk called Letna Kuhinja is `ks_letna_kuhinja`. If yours is named otherwise, copy the middle of the action's name into **ESPHome node of this kiosk**. A node has only letters, digits and underscores; anything else is ignored, and the node is worked out from the name again. The plugin never tries the bare name without `ks_`, which could be another ESPHome device.
@@ -283,15 +287,15 @@ So an automation can dim the kitchen light when a timer rings, or show today's m
 <details>
 <summary><b>Installing and updating</b>: by hand, from a ZIP, and when a new release comes</summary>
 
-**By hand:**
+**Installing by hand:**
 
 1. Open **Settings > Plugin Manager** in Kiosk Satellite and turn on **Enable Plugins**.
 2. Choose **Add plugin**, paste `https://github.com/vednolacni/kiosk-satellite-cook-mode` and choose **Preview**.
 3. Review the plugin and choose **Trust and install**.
 
-The button at the top of this page does the same in your kiosk's remote admin, which must be on, under **Settings > Device > Remote Administration** on the kiosk.
+The **Install in Kiosk Satellite** button does the same in your kiosk's remote admin, which must be on, under **Settings > Device > Remote Administration** on the kiosk.
 
-**From a ZIP:** each [release](https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/latest) also has the ZIP, for **Plugin Manager > Developer Tools > Install from ZIP**. A ZIP from a [**Build** run on `main`](https://github.com/vednolacni/kiosk-satellite-cook-mode/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) is what comes next, never one from a run for a pull request.
+**Installing from a ZIP:** each [release](https://github.com/vednolacni/kiosk-satellite-cook-mode/releases/latest) also has the ZIP, for **Plugin Manager > Developer Tools > Install from ZIP**. A ZIP from a [**Build** run on `main`](https://github.com/vednolacni/kiosk-satellite-cook-mode/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) is what comes next, never one from a run for a pull request.
 
 **Updates:** Kiosk Satellite looks for a new release every 12 hours and then shows **New version** on Cook Mode's row in the Plugin Manager. The check for updates button there looks at once. Nothing installs until you have read what is new and chosen **Trust and update**, and your settings stay. A Cook Mode installed from a ZIP is not checked for updates, until you install it from GitHub as above. A ZIP cannot replace one installed from GitHub: uninstall that first, which also removes its settings.
 
