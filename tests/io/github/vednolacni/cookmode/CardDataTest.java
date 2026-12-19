@@ -45,15 +45,17 @@ public final class CardDataTest {
     }
 
     static void pictures() {
-        for (String address : Arrays.asList("http://tandoor.local:8080/media/a.jpg", "https://example.org/a.jpg?size=2", "http://[::1]:8080/a.jpg", "https://user@example.org/a.jpg", "http://192.168.1.5/a.jpg")) {
+        for (String address : Arrays.asList("http://tandoor.local:8080/media/a.jpg", "https://example.org/a.jpg?size=2", "http://[::1]:8080/a.jpg", "https://user@example.org/a.jpg", "https://user:word@example.org:8443/a.jpg",
+            "https://example.org/a@b.jpg", "https://example.org", "http://192.168.1.5/a.jpg")) {
             assert CardData.picture(address) : address;
         }
         // KS reads anything else as a path on Home Assistant, which this plugin has no business with.
         for (String other : Arrays.asList("/media/a.jpg", "media/a.jpg", "asset:a.jpg", "file:///a.jpg", "HTTP://example.org/a.jpg", "", "http://example.org/a b.jpg", "http://example.org/a\n.jpg")) {
             assert !CardData.picture(other) : other;
         }
-        // An address with no host is none.
-        for (String other : Arrays.asList("http://", "https://", "https:///media/a.jpg", "https://?size=2", "http://#a", "https://:8080/a.jpg", "https://@example.org/a.jpg")) {
+        // An address with no host is none, whatever stands where the host would.
+        for (String other : Arrays.asList("http://", "https://", "https:///media/a.jpg", "https://?size=2", "http://#a", "https://:8080/a.jpg", "https://user@/a.jpg", "https://user@",
+            "https://user:word@:8443/a.jpg", "https://@/a.jpg", "https://a@b@/a.jpg")) {
             assert !CardData.picture(other) : other;
         }
         assert !CardData.picture(null);

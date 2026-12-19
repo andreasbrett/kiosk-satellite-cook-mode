@@ -248,6 +248,13 @@ public final class ManifestTest {
             TAILS.put("stopAlarm", Arrays.asList("", "/dismiss", "/dismiss/"));
             TAILS.put("addMinute", Arrays.asList("", "/"));
         }
+        /** What is joined on after such a slash: the meal's id, made safe for a link, or the timer's number. */
+        static final Map<String, String> VALUES = new HashMap<>();
+        static {
+            VALUES.put("openCookMode/meal/", "encode\\(meal\\.id\\)");
+            VALUES.put("stopAlarm/dismiss/", "t\\.id");
+            VALUES.put("addMinute/", "t\\.id");
+        }
 
         final String card;
         final String plugin;
@@ -379,9 +386,9 @@ public final class ManifestTest {
                 String tail = matcher.group(3);
                 assert plugin.equals(matcher.group(1)) && commands.contains(command) : card + " links to " + matcher.group();
                 assert (TAILS.containsKey(command) ? TAILS.get(command) : Collections.singletonList("")).contains(tail) : card + " links to " + matcher.group();
-                // After a slash a value is joined on. After anything else the link is over.
+                // After a slash the one value Cook reads there is joined on. After anything else the link is over.
                 String rest = path.substring(matcher.end());
-                assert tail.endsWith("/") ? rest.matches("'\\s*\\+\\s*\\S.*") : rest.isEmpty() || rest.matches("'\\s*([:)].*)?") : card + " " + path;
+                assert tail.endsWith("/") ? rest.matches("'\\s*\\+\\s*" + VALUES.get(command + tail) + "\\s*([:)].*)?") : rest.isEmpty() || rest.matches("'\\s*([:)].*)?") : card + " " + path;
                 found++;
             }
             assert found > 0 : card + " " + action;
@@ -409,12 +416,32 @@ public final class ManifestTest {
                 if (literal.startsWith("mdi:")) assert ICON.matcher(literal).matches() : card + " " + literal;
             }
             String bare = QUOTED.matcher(text).replaceAll("''");
-            // What a function over a list calls each item is in sight in that expression, and in no other.
-            Set<String> seen = new HashSet<>(scope);
-            seen.addAll(found(bare, "([A-Za-z_]\\w*)\\s*=>"));
+            // What a function over a list calls each item is in sight in that function's own words, up to the comma or
+            // the bracket that ends them, and nowhere else.
+            List<String> each = new ArrayList<>();
+            List<int[]> reach = new ArrayList<>();
+            Matcher lambda = Pattern.compile("([A-Za-z_]\\w*)\\s*=>").matcher(bare);
+            while (lambda.find()) {
+                int end = lambda.end();
+                for (int depth = 0; end < bare.length(); end++) {
+                    char c = bare.charAt(end);
+                    if (c == '(' || c == '[') {
+                        depth++;
+                    } else if (c == ')' || c == ']') {
+                        if (depth == 0) break;
+                        depth--;
+                    } else if (c == ',' && depth == 0) {
+                        break;
+                    }
+                }
+                each.add(lambda.group(1));
+                reach.add(new int[] {lambda.start(), end});
+            }
             Matcher matcher = NAME.matcher(bare);
             while (matcher.find()) {
                 String name = matcher.group(1);
+                boolean seen = scope.contains(name);
+                for (int i = 0; i < each.size(); i++) seen |= each.get(i).equals(name) && reach.get(i)[0] <= matcher.start() && matcher.start() < reach.get(i)[1];
                 String[] fields = matcher.group(2).isEmpty() ? new String[0] : matcher.group(2).substring(1).split("\\.");
                 String where = card + ": " + matcher.group() + " in " + text;
                 if (matcher.group(3) != null) {
@@ -426,7 +453,7 @@ public final class ManifestTest {
                 } else if (name.equals("config")) {
                     assert fields.length == 1 && settings.contains(fields[0]) : where;
                 } else if (shapes.containsKey(name)) {
-                    assert name.equals("data") || seen.contains(name) : where;
+                    assert name.equals("data") || seen : where;
                     Object at = shapes.get(name);
                     for (String field : fields) {
                         assert at instanceof Map && Json.object(at).containsKey(field) : where;
@@ -434,7 +461,7 @@ public final class ManifestTest {
                     }
                 } else {
                     // A value the template worked out itself: a number, a text or a list, with nothing to read inside it.
-                    assert seen.contains(name) && fields.length == 0 : where;
+                    assert seen && fields.length == 0 : where;
                 }
             }
         }

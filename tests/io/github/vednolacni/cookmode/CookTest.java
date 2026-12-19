@@ -524,13 +524,18 @@ public final class CookTest {
         cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(rice)));
         cook.execute("stopAlarm", Arrays.asList("dismiss", String.valueOf(eggs)));
         assert cook.timers().size() == 1 && cook.timers().get(0).state == Timers.State.RUNNING && cook.timers().get(0).left == 59 : cook.timers().get(0).left;
-        // What is no timer's number is no row of the card: the command is then the plain one, as a gesture gives it.
+        // A number names a timer, and one that no timer has names none: nothing happens, however long the number is.
+        for (String nobody : Arrays.asList("0", "000", "999999", "1000000000", "12345678901", "99999999999999999999")) {
+            cook.execute("addMinute", Collections.singletonList(nobody));
+            assert cook.timers().size() == 1 && cook.timers().get(0).left == 59 : nobody + " " + cook.timers().get(0).left;
+        }
+        // What is no number is no row of the card: the command is then the plain one, as a gesture gives it.
         clock.seconds(1);
         cook.execute("addMinute", Collections.singletonList("x"));
         assert cook.timers().get(0).left == 118 : cook.timers().get(0).left;
         cook.cancelTimer(rice);
         for (List<String> other : Arrays.asList(Collections.singletonList("now"), Arrays.asList("dismiss", "x"), Arrays.asList("dismiss", "1", "2"), Arrays.asList("dismiss", "-1"), Arrays.asList("dismiss", ""),
-            Arrays.asList("dismiss", "12345678901"))) {
+            Arrays.asList("dismiss", "1x"))) {
             clock.seconds(1);
             cook.startTimer("Eggs", 60);
             clock.seconds(60);
@@ -541,6 +546,17 @@ public final class CookTest {
             cook.stopAlarm();
             assert cook.timers().isEmpty();
         }
+        // Stop on a number that no timer has leaves what rings ringing: it is another row's touch, come late.
+        clock.seconds(1);
+        cook.startTimer("Eggs", 60);
+        clock.seconds(60);
+        ui.run(Cook.DUE_CHECK_MS);
+        for (String nobody : Arrays.asList("0", "999999", "1000000000", "12345678901")) {
+            cook.execute("stopAlarm", Arrays.asList("dismiss", nobody));
+            assert ui.alarm && cook.timers().size() == 1 && cook.timers().get(0).state == Timers.State.RINGING : nobody;
+        }
+        cook.stopAlarm();
+        assert cook.timers().isEmpty();
         // The same button on two rows in one moment is two touches: each timer gets its minute, and each its Stop.
         clock.seconds(1);
         cook.startTimer("Eggs", 60);

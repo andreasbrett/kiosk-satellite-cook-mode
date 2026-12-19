@@ -124,12 +124,16 @@ final class CardData {
      */
     static boolean picture(String url) {
         if (url == null || url.length() > PICTURE_MOST) return false;
-        int host = url.startsWith("https://") ? 8 : url.startsWith("http://") ? 7 : -1;
-        if (host < 0 || host >= url.length() || "/?#:@".indexOf(url.charAt(host)) >= 0) return false;
+        int start = url.startsWith("https://") ? 8 : url.startsWith("http://") ? 7 : -1;
+        if (start < 0) return false;
         for (int i = 0; i < url.length(); i++) {
             if (url.charAt(i) <= ' ') return false;
         }
-        return true;
+        // The host stands before the path, after a name and a password if there are any.
+        int end = start;
+        while (end < url.length() && "/?#".indexOf(url.charAt(end)) < 0) end++;
+        int host = Math.max(start, url.lastIndexOf('@', end - 1) + 1);
+        return host < end && url.charAt(host) != ':';
     }
 
     /** The recipe being cooked and its step, or only that nothing is. A session from before a restart has its name and step, and no text yet. */

@@ -652,13 +652,14 @@ final class Cook implements Ui.Actions {
         if (rings(id) && timers.add(id, 60, clock.millis())) timersChanged();
     }
 
-    /** The number of a timer from a link, or -1 for anything that is not one. */
+    /** The number of the timer a link names, 0 for a number no timer has, or -1 for what is no number at all. */
     private static int timerNumber(String part) {
-        if (part.isEmpty() || part.length() > 9) return -1;
+        if (part.isEmpty()) return -1;
         for (int i = 0; i < part.length(); i++) {
             if (part.charAt(i) < '0' || part.charAt(i) > '9') return -1;
         }
-        return Integer.parseInt(part);
+        // Timers count up from 1, and digits past what an int holds are nobody's number either.
+        return part.length() > 9 ? 0 : Integer.parseInt(part);
     }
 
     private boolean rings(int id) {
