@@ -13,6 +13,8 @@ import java.util.Map;
 /** A recipe server that answers from memory, with the kind of data a real Tandoor holds. */
 final class Kitchen implements RecipeSource {
     static final LocalDate TODAY = LocalDate.of(2026, 11, 2);
+    /** How many food photos the test resources hold, 1.jpg and on. */
+    private static final int PHOTOS = 7;
 
     final String pictures;
     final List<String> cooked = new ArrayList<>();
@@ -144,7 +146,8 @@ final class Kitchen implements RecipeSource {
         String[] names = english
             ? new String[] {"Lemon roast chicken", "Lasagne", "Pumpkin soup", "Sourdough bread", "Barley stew", "Bean and sauerkraut soup", "Cheese dumplings", "Mushroom soup", "Mushroom risotto", "Walnut roll", "Cheese board", "Roast potatoes", "Tuna salad", "Custard slice"}
             : new String[] {"Pečen piščanec z limono in rožmarinom", "Ričet", "Jota", "Štruklji", "Gobova kremna juha", "Lazanja", "Rižota z gobami", "Kruh iz droži", "Potica", "Sirova plošča", "Bučna juha", "Pražen krompir", "Solata s tuno", "Kremšnita"};
-        for (int i = 0; i < names.length; i++) all.add(new Summary(String.valueOf(10 + i), names[i], picture(4 + i), i % 3 == 0 ? 0 : 25 + i * 5));
+        // In English the recipes past the last food photo have no picture, as many a recipe has none.
+        for (int i = 0; i < names.length; i++) all.add(new Summary(String.valueOf(10 + i), names[i], english && 4 + i > PHOTOS ? "" : picture(4 + i), i % 3 == 0 ? 0 : 25 + i * 5));
         if (order == Order.RECENT) Collections.reverse(all);
         List<Summary> found = new ArrayList<>();
         for (Summary recipe : all) if (query.isEmpty() || recipe.name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) found.add(recipe);

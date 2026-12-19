@@ -2787,8 +2787,10 @@ public final class ViewsTest {
         tap(described(s.ingredients));
         // The whole recipe's, not only this step's, with two of them in the pot already.
         assertNotNull(find("garlic"));
-        tap(find("beef, for stewing"));
         tap(find("onions"));
+        tap(find("lard"));
+        enclosingScroll(find("lard")).scrollTo(0, 0);
+        layout();
         shot("step-list");
         // It stays beside the next step, with what was ticked.
         tap(find(s.nextStep));
