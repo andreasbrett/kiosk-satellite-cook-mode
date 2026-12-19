@@ -31,6 +31,8 @@ final class Settings {
     /** Whether the first page shows the meal plan. Off, for a household that does not plan, the plan is still read. */
     final boolean showPlan;
     final int planDays;
+    /** Every step on one page beside the ingredients, each folding to its number once it is done, instead of a page for each. */
+    final boolean allSteps;
     /** The step text's smallest size in sp, for its longest steps. */
     final int textSize;
     /** The largest, for its shortest steps. */
@@ -69,6 +71,7 @@ final class Settings {
         apiToken = token.regionMatches(true, 0, "Bearer ", 0, 7) ? token.substring(7).trim() : token;
         showPlan = !Boolean.FALSE.equals(values.get("showPlan"));
         planDays = clamp(number(values.get("planDays"), 7), 1, 14);
+        allSteps = "All on one page".equals(text(values.get("stepLayout")));
         switch (text(values.get("textSize"))) {
             case "Normal":
                 textSize = 24;

@@ -57,6 +57,11 @@ final class Instructions {
         return NUMBER.matcher(Hints.TEMPERATURE.matcher(rest).replaceAll("")).find();
     }
 
+    /** Whether any number in a step's words follows the servings. Only Tandoor's do, where the author marked them. */
+    static boolean scales(Recipe.Step step) {
+        return step.format == Recipe.Format.TANDOOR_HTML && SCALABLE.matcher(step.text).find();
+    }
+
     /** Tandoor's rendered instruction HTML, scaled by factor, as plain text. */
     static String tandoor(String html, double factor, boolean decimalComma) {
         if (html == null || html.isEmpty()) return "";

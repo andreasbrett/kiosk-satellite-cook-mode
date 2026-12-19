@@ -319,6 +319,9 @@ public final class CookTest {
         finishing();
         switching();
         paging();
+        everyStep();
+        everyStepTimers();
+        everyStepKept();
         stepPictures();
         otherRecipe();
         settingsChange();
@@ -1753,6 +1756,314 @@ public final class CookTest {
         cook.openRecipe(new RecipeSource.Summary("7", "Pancakes", "", 30));
         net.runAll();
         cook.startCooking();
+    }
+
+    static Map<String, Object> onOnePage() {
+        Map<String, Object> values = settings();
+        values.put("stepLayout", "All on one page");
+        return values;
+    }
+
+    /** Four steps, of which the first two stand under one title and the third has a time its words do not name. */
+    static Recipe fourSteps() {
+        Recipe.Ingredient milk = new Recipe.Ingredient(false, 300, "ml", "", "milk", "", "", "");
+        List<Recipe.Step> steps = Arrays.asList(
+            recipe().steps.get(0),
+            new Recipe.Step("Dough", "Knead for 10 minutes.", Recipe.Format.PLAIN, Collections.<Recipe.Ingredient>emptyList(), 0),
+            new Recipe.Step("", "Bake.", Recipe.Format.PLAIN, Collections.<Recipe.Ingredient>emptyList(), 25 * 60),
+            new Recipe.Step("Sauce", "Boil 300 ml milk for 5 min.", Recipe.Format.PLAIN, Arrays.asList(milk), 0));
+        return new Recipe("7", "Pancakes", "", "", 4, "", 20, 10, "http://tandoor.local:8080/view/recipe/7", "", steps);
+    }
+
+    /** The rows of the page with every step, as "1 Dough: Mix 200 g flour for 5 min.|" and so on. */
+    static String rows() {
+        StringBuilder rows = new StringBuilder();
+        for (Model.Step step : ui.model.steps) {
+            rows.append(step.number).append(' ').append(step.title).append(": ");
+            for (StepText.Run run : step.runs) rows.append(run.text);
+            rows.append('|');
+        }
+        return rows.toString();
+    }
+
+    static Set<Integer> folds(Integer... steps) {
+        return new HashSet<>(Arrays.asList(steps));
+    }
+
+    /** Which step is at hand and which are folded, counted from 1 and from 0 as the model has them. */
+    static void assertAt(int number, Integer... folded) {
+        assert ui.model.page == Model.Page.STEP && ui.model.pageNumber == number && ui.model.folded.equals(folds(folded)) : ui.model.page + " " + ui.model.pageNumber + " " + ui.model.folded;
+    }
+
+    /** Every step on one page: a touch folds a step to its number, and the first one not folded is the one at hand. */
+    static void everyStep() {
+        // Without the setting, as with its first choice, each step has the screen to itself and nothing folds.
+        Map<String, Object> one = settings();
+        one.put("stepLayout", "One at a time");
+        for (Map<String, Object> values : Arrays.asList(settings(), one)) {
+            fresh(values);
+            cooking();
+            cook.fold(0);
+            assertAt(1);
+            assert ui.model.steps == null && !ui.model.lastStep;
+            cook.next();
+            assert ui.model.lastStep && ui.model.previousPeek.equals("Mix 200 g flour for 5 min.");
+            cook.backToRecipe();
+            assert ui.model.page == Model.Page.RECIPE && ui.model.resumeAt == 2;
+        }
+
+        fresh(onOnePage());
+        source.recipe = fourSteps();
+        net.runAll();
+        cook.execute("openCookMode");
+        net.runAll();
+        cook.openRecipe(new RecipeSource.Summary("7", "Pancakes", "", 30));
+        net.runAll();
+        cook.fold(1);
+        assert ui.model.page == Model.Page.RECIPE && ui.model.steps == null && ui.model.folded.isEmpty();
+        cook.startCooking();
+        assertAt(1);
+        assert ui.model.pageCount == 4 && "1 Dough: Mix 200 g flour for 5 min.|2 : Knead for 10 minutes.|3 : Bake.|4 Sauce: Boil 300 ml milk for 5 min.|".equals(rows()) : rows();
+        List<Model.Step> steps = ui.model.steps;
+        assert steps.get(0).ingredients.size() == 2 && steps.get(0).ownTimer == null && steps.get(1).ingredients.isEmpty() && steps.get(2).ownTimer.seconds == 25 * 60;
+        // The view builds its rows again only for another list, so nothing but new words may bring one.
+        cook.toggle(ui.model.ingredients.get(0));
+        assert ui.model.steps == steps && ui.model.checked.size() == 1;
+
+        // Done ahead of its turn, a step folds and the one at hand stays, for Home Assistant and the cards too.
+        int silences = ui.silences;
+        cook.fold(2);
+        assertAt(1, 2);
+        assert ui.silences == silences && "1/4: Mix 200 g flour for 5 min.".equals(host.entities.get("step")) && ui.model.steps == steps;
+        cook.fold(0);
+        assertAt(2, 0, 2);
+        cardsOut();
+        assert "2/4: Knead for 10 minutes.".equals(host.entities.get("step")) && "Knead for 10 minutes.".equals(text(ui.model)) && card("cooking").toString().contains("2/4") : card("cooking");
+        // Next is done with the step at hand, and passes the one that was done before.
+        assert !ui.model.lastStep;
+        cook.next();
+        assertAt(4, 0, 1, 2);
+        assert ui.model.lastStep : "Nothing is left after it, so the button says Finish";
+        cook.next();
+        assert ui.model.page == Model.Page.FINISH && ui.model.steps == null;
+        cook.previous();
+        assertAt(4, 0, 1, 2);
+        cook.previous();
+        assertAt(3, 0, 1);
+        cook.next();
+        // The last one folded too: the page stays, and Next ends the cooking. Back opens it again first.
+        cook.fold(3);
+        assertAt(4, 0, 1, 2, 3);
+        assert ui.model.lastStep;
+        cook.previous();
+        assertAt(4, 0, 1, 2);
+        cook.fold(3);
+        cook.next();
+        assert ui.model.page == Model.Page.FINISH;
+        cook.previous();
+        // Opened again, an earlier step is the one at hand until it is folded.
+        cook.fold(0);
+        assertAt(1, 1, 2, 3);
+        assert ui.model.lastStep;
+        cook.fold(0);
+        assertAt(4, 0, 1, 2, 3);
+        // No step has these numbers.
+        cook.fold(-1);
+        cook.fold(4);
+        assertAt(4, 0, 1, 2, 3);
+
+        // The page's own way back leads to the recipe from any step, and the folds are there on returning.
+        cook.fold(1);
+        cook.fold(3);
+        assertAt(2, 0, 2);
+        cook.backToRecipe();
+        assert ui.model.page == Model.Page.RECIPE && ui.model.resumeAt == 2;
+        cook.backToRecipe();
+        assert ui.model.page == Model.Page.RECIPE;
+        cook.changeServings(1);
+        cook.startCooking();
+        assertAt(2, 0, 2);
+        assert ui.model.steps != steps && rows().startsWith("1 Dough: Mix 250 g flour for 5 min.|") : rows();
+        // Tandoor's own amounts follow the servings and typed ones do not, so the step with those says it for itself.
+        assert ui.model.fixedNote.isEmpty() && ui.model.steps.get(0).fixedNote.isEmpty() && "Amounts in the text are for 4 servings.".equals(ui.model.steps.get(3).fixedNote);
+        cook.previous();
+        cook.previous();
+        assert ui.model.page == Model.Page.RECIPE && cook.cooking() : "Back from the first step, as ever";
+        cook.home();
+        cook.execute("nextStep");
+        assertAt(1, 2);
+        // A gesture folds the step at hand as the button does.
+        clock.seconds(1);
+        cook.execute("nextStep");
+        assertAt(2, 0, 2);
+
+        // Where none of the numbers change, one line says so for all the steps.
+        cook.endCooking();
+        source.recipe = new Recipe("7", "Pancakes", "", "", 4, "", 20, 10, "", "", fourSteps().steps.subList(1, 4));
+        cook.execute("openCookMode");
+        cook.openRecipe(new RecipeSource.Summary("7", "Pancakes", "", 30));
+        net.runAll();
+        cook.startCooking();
+        assertAt(1);
+        assert ui.model.fixedNote.isEmpty() : "For as many servings as the recipe is";
+        cook.backToRecipe();
+        cook.changeServings(1);
+        cook.startCooking();
+        assert "Amounts in the text are for 4 servings.".equals(ui.model.fixedNote) : ui.model.fixedNote;
+        for (Model.Step step : ui.model.steps) assert step.fixedNote.isEmpty();
+    }
+
+    /** With every step on one page a timer is named for the step it was started in, whichever is at hand, and starts once. */
+    static void everyStepTimers() {
+        fresh(onOnePage());
+        source.recipe = fourSteps();
+        cooking();
+        assert cook.stepTimer(3, "5 min", 300) && !cook.stepTimer(3, "5 min", 300);
+        assert cook.stepTimer(0, "5 min", 300) && !cook.stepTimer(0, "5 min", 300) : "The same time in another step is another timer";
+        List<String> labels = new ArrayList<>();
+        for (Timers.Timer timer : cook.timers()) labels.add(timer.label);
+        assert labels.equals(Arrays.asList("Step 4 · 5 min", "Step 1 · 5 min")) : labels;
+        // One from the sheet could be for any of them, and keeps none from starting its own.
+        cook.startTimer("10 min", 600);
+        assert "10 min".equals(cook.timers().get(2).label);
+        cook.next();
+        cook.execute("startStepTimer");
+        assert cook.timers().size() == 4 && "Step 2 · 10 minutes".equals(cook.timers().get(3).label) : cook.timers().get(3).label;
+
+        // Read by itself: the step that comes to hand, but not one folded ahead of its turn.
+        Map<String, Object> aloud = onOnePage();
+        aloud.put("readAloud", "Tablet voice");
+        aloud.put("autoRead", true);
+        fresh(aloud);
+        source.recipe = fourSteps();
+        cooking();
+        assert ui.spoken.equals(Arrays.asList("Mix 200 g flour for 5 min.")) : ui.spoken;
+        int silences = ui.silences;
+        cook.fold(2);
+        assert ui.spoken.size() == 1 && ui.silences == silences : "The reading of the step at hand goes on";
+        cook.fold(0);
+        assert ui.spoken.size() == 2 && "Knead for 10 minutes.".equals(ui.spoken.get(1)) && ui.silences == silences + 1;
+        cook.fold(1);
+        assert ui.spoken.size() == 3 && "Boil 300 ml milk for 5 min.".equals(ui.spoken.get(2));
+        cook.fold(3);
+        assert ui.spoken.size() == 3 && ui.silences == silences + 3 : "Done with it, so nothing more is read";
+        cook.fold(3);
+        assert ui.spoken.size() == 4 && "Boil 300 ml milk for 5 min.".equals(ui.spoken.get(3));
+        cook.read();
+        assert ui.spoken.size() == 5;
+        cook.fold(0);
+        assert ui.spoken.size() == 6 && "Mix 200 g flour for 5 min.".equals(ui.spoken.get(5)) : "Opened again, it is the step at hand";
+    }
+
+    /** The folds outlive a restart, another recipe that did not come and a change of the settings. */
+    static void everyStepKept() {
+        fresh(onOnePage());
+        source.recipe = fourSteps();
+        cooking();
+        cook.next();
+        cook.next();
+        assertAt(3, 0, 1);
+        // Back on one step at a time at the same step, and on one page again with those before it done.
+        cook.configure(settings());
+        assertAt(3);
+        assert ui.model.steps == null;
+        cook.configure(onOnePage());
+        assertAt(3, 0, 1);
+        assert ui.model.steps.size() == 4;
+        ui.run(Cook.SAVE_AFTER_MS);
+        String state = (String) host.saved.get("resumeState");
+        assert Snapshot.decode(state).page == 2;
+
+        // A restart: every step before the one at hand comes back folded.
+        Map<String, Object> values = onOnePage();
+        values.put("resumeState", state);
+        cook.stop();
+        fresh(values);
+        source.recipe = fourSteps();
+        net.runAll();
+        assertAt(3, 0, 1);
+        cook.stop();
+        values = settings();
+        values.put("resumeState", state);
+        fresh(values);
+        source.recipe = fourSteps();
+        net.runAll();
+        assertAt(3);
+
+        // With a later step done first, the first is still the one at hand. Another recipe asks before all that is forgotten.
+        fresh(onOnePage());
+        source.recipe = fourSteps();
+        cooking();
+        cook.home();
+        cook.openRecipe(new RecipeSource.Summary("8", "Soup", "", 45));
+        assert ui.model.confirm == null : "Nothing is done yet";
+        net.runAll();
+        fresh(onOnePage());
+        source.recipe = fourSteps();
+        cooking();
+        cook.fold(2);
+        cook.home();
+        cook.askEnd();
+        assert String.format(Strings.ENGLISH.endAsk, "Pancakes", 1).equals(ui.model.confirm) : ui.model.confirm;
+        cook.confirm(false);
+        source.fail = down();
+        cook.openRecipe(new RecipeSource.Summary("8", "Soup", "", 45));
+        assert String.format(Strings.ENGLISH.replaceRecipe, "Pancakes", 1).equals(ui.model.confirm) : ui.model.confirm;
+        cook.confirm(true);
+        net.runAll();
+        assertAt(1, 2);
+        cook.fold(0);
+        assertAt(2, 0, 2);
+        // The layout changed while it was set aside, either way.
+        cook.home();
+        cook.openRecipe(new RecipeSource.Summary("8", "Soup", "", 45));
+        cook.confirm(true);
+        cook.configure(settings());
+        net.runAll();
+        assertAt(2);
+        cook.home();
+        cook.openRecipe(new RecipeSource.Summary("8", "Soup", "", 45));
+        cook.confirm(true);
+        cook.configure(onOnePage());
+        net.runAll();
+        assertAt(2, 0);
+        // A recipe that does come starts with nothing folded.
+        source.fail = null;
+        source.recipe = recipe();
+        cook.home();
+        cook.openRecipe(new RecipeSource.Summary("8", "Soup", "", 45));
+        cook.confirm(true);
+        net.runAll();
+        cook.startCooking();
+        assertAt(1);
+
+        // Split otherwise, a step stays folded when all of it was, and one folded in part is open again.
+        StringBuilder longer = new StringBuilder();
+        for (int i = 0; i < 3; i++) longer.append("Stir the pot slowly and keep the heat low, so that nothing sticks to the bottom of the pan. Wait for the steam.\n\n");
+        Recipe.Step first = recipe().steps.get(1);
+        fresh(onOnePage());
+        source.recipe = new Recipe("7", "Stew", "", "", 4, "", 0, 0, "", "",
+            Arrays.asList(first, new Recipe.Step("Pot", longer.toString(), Recipe.Format.PLAIN, Collections.<Recipe.Ingredient>emptyList(), 0), first));
+        cooking();
+        assert ui.model.pageCount == 5 && "Pot".equals(ui.model.steps.get(1).title) && ui.model.steps.get(2).title.isEmpty() && ui.model.steps.get(3).title.isEmpty();
+        cook.next();
+        cook.next();
+        assertAt(3, 0, 1);
+        Map<String, Object> whole = onOnePage();
+        whole.put("splitSteps", false);
+        cook.configure(whole);
+        net.runAll();
+        assertAt(2, 0);
+        assert ui.model.pageCount == 3 && ui.model.steps.size() == 3;
+        cook.next();
+        assertAt(3, 0, 1);
+        cook.configure(onOnePage());
+        net.runAll();
+        assertAt(5, 0, 1, 2, 3);
+        cook.fold(4);
+        cook.configure(whole);
+        net.runAll();
+        assertAt(3, 0, 1, 2);
     }
 
     /** Paging and the search for hints happen on the network thread, never under the lock the main thread waits on. */

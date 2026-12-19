@@ -106,6 +106,23 @@ final class Pages {
         return page.part < parts.size() ? parts.get(page.part) : whole;
     }
 
+    /** The text of every page for these servings. Each step is written out once, however many pages it has. */
+    static List<String> texts(Recipe recipe, List<Page> pages, double factor, boolean decimalComma) {
+        List<String> texts = new ArrayList<>();
+        int step = -1;
+        String whole = "";
+        List<String> parts = Collections.emptyList();
+        for (Page page : pages) {
+            if (page.step != step) {
+                step = page.step;
+                whole = Instructions.render(recipe.steps.get(step), factor, decimalComma);
+                parts = page.parts <= 1 ? Collections.singletonList(whole) : cut(whole);
+            }
+            texts.add(page.part < parts.size() ? parts.get(page.part) : whole);
+        }
+        return texts;
+    }
+
     /** A step's text cut at paragraphs, or at lines when it has none, or whole when it is short. */
     static List<String> parts(String text) {
         return text.length() < LONG_STEP ? Collections.singletonList(text) : cut(text);

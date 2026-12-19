@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -76,6 +77,7 @@ final class Cook implements Ui.Actions {
     static final long CARDS_AGAIN_MS = 1_100L;
     static final int CARDS_TRIES = 3;
     private static final Map<String, Object> NONE = Collections.emptyMap();
+    private static final Model.Step NO_STEP = new Model.Step(0, "", Collections.<StepText.Run>emptyList(), null, Collections.<Recipe.Ingredient>emptyList(), Collections.<String>emptyList(), "");
 
     /** What raised the banner, which is what may clear it. */
     private enum Trouble { PLAN, LIST, RECIPE, LOG, TIMERS }
@@ -89,12 +91,13 @@ final class Cook implements Ui.Actions {
         final List<Pages.Page> pages;
         final boolean pagedSplit;
         final int pageIndex;
+        final Set<Integer> folded;
         final long started;
         final Set<Recipe.Ingredient> checked;
         final boolean logged;
         final boolean logFailed;
 
-        Stash(Recipe recipe, String id, String image, double servings, List<Pages.Page> pages, boolean pagedSplit, int pageIndex, long started, Set<Recipe.Ingredient> checked, boolean logged, boolean logFailed) {
+        Stash(Recipe recipe, String id, String image, double servings, List<Pages.Page> pages, boolean pagedSplit, int pageIndex, Set<Integer> folded, long started, Set<Recipe.Ingredient> checked, boolean logged, boolean logFailed) {
             this.pagedSplit = pagedSplit;
             this.recipe = recipe;
             this.id = id;
@@ -102,6 +105,7 @@ final class Cook implements Ui.Actions {
             this.servings = servings;
             this.pages = pages;
             this.pageIndex = pageIndex;
+            this.folded = folded;
             this.started = started;
             this.checked = checked;
             this.logged = logged;
@@ -180,7 +184,16 @@ final class Cook implements Ui.Actions {
     private double plannedServings;
     private final Set<Recipe.Ingredient> checked = Collections.newSetFromMap(new IdentityHashMap<Recipe.Ingredient, Boolean>());
     private List<Pages.Page> pages = Collections.emptyList();
+    /** The step at hand. With every step on one page that is the first one not folded, or the last when they all are. */
     private int pageIndex;
+    /** With every step on one page, the pages folded to their number, as done. Empty where each step has the screen to itself. */
+    private final Set<Integer> folded = new HashSet<>();
+    /** Every step as that page shows it, and what it was made from. Made again only when one of those changes. */
+    private List<Model.Step> steps;
+    private String stepsNote = "";
+    private List<Pages.Page> stepsPages;
+    private double stepsFactor;
+    private Strings stepsStrings;
     private boolean cooking;
     private long sessionStart;
     private boolean logged;
@@ -353,6 +366,7 @@ final class Cook implements Ui.Actions {
         cooking = true;
         sessionStart = session.started;
         pageIndex = Math.max(0, Math.min(session.page, pages.size() - 1));
+        settleFolds();
         // Not if the cook has moved on while it loaded: the card on the home page leads back.
         if (page == Model.Page.RECIPE) page = Model.Page.STEP;
         updateAwake();
@@ -451,7 +465,10 @@ final class Cook implements Ui.Actions {
             loadPlan();
         }
         if (dockShown && previous != null && (!settings.dockCorner.equals(previous.dockCorner) || settings.dockOnTop != previous.dockOnTop)) showDock(OverlaySpec.NONE);
-        if (recipe != null && previous != null && previous.splitSteps != settings.splitSteps) repage();
+        if (recipe != null && previous != null) {
+            if (previous.allSteps != settings.allSteps) settleFolds();
+            if (previous.splitSteps != settings.splitSteps) repage();
+        }
         report();
         updateAwake();
         updateDock();
@@ -1024,7 +1041,7 @@ final class Cook implements Ui.Actions {
     private void openById(String id, String name, String image, double planned) {
         // Cooking another recipe forgets this one's place, so it must be meant.
         boolean other = !id.equals(recipeId);
-        if (other && cooking && recipe != null && pageIndex > 0) {
+        if (other && cooking && recipe != null && underWay()) {
             ask(String.format(strings.replaceRecipe, recipe.name, pageIndex + 1), strings.replace, () -> openNow(id, name, image, planned));
         } else if (other && resume != null && resume.page > 0) {
             ask(String.format(strings.replaceRecipe, recipeName, resume.page + 1), strings.replace, () -> openNow(id, name, image, planned));
@@ -1072,7 +1089,7 @@ final class Cook implements Ui.Actions {
         }
         if ((cooking && recipe != null) || resume != null) keepCookingCard();
         // Set aside, not ended: this recipe may not come, and the recipe in hand cannot be read again while the server is away.
-        if (cooking && recipe != null) stash = new Stash(recipe, recipeId, recipeImage, servings, pages, pagedSplit, pageIndex, sessionStart, copyChecked(), logged, logFailed);
+        if (cooking && recipe != null) stash = new Stash(recipe, recipeId, recipeImage, servings, pages, pagedSplit, pageIndex, new HashSet<>(folded), sessionStart, copyChecked(), logged, logFailed);
         if (resume != null) waitingAside = resume;
         forget();
         recipeId = id;
@@ -1124,6 +1141,7 @@ final class Cook implements Ui.Actions {
                     pages = split == settings.splitSteps ? paged : Pages.of(read, settings.splitSteps);
                     pagedSplit = settings.splitSteps;
                     pageIndex = 0;
+                    folded.clear();
                     pageGeneration++;
                     checked.clear();
                     cleared(Trouble.RECIPE);
@@ -1154,9 +1172,10 @@ final class Cook implements Ui.Actions {
             List<Pages.Page> paged = Pages.of(paging, split);
             synchronized (this) {
                 if (host == null || generation != pageGeneration || recipe != paging || split != settings.splitSteps) return;
+                refold(paged);
                 pages = paged;
                 pagedSplit = split;
-                pageIndex = Math.min(pageIndex, Math.max(0, pages.size() - 1));
+                pageIndex = settings.allSteps ? firstOpen() : Math.min(pageIndex, Math.max(0, pages.size() - 1));
                 changed();
             }
         });
@@ -1208,7 +1227,10 @@ final class Cook implements Ui.Actions {
         pages = left.pages;
         pagedSplit = left.pagedSplit;
         pageIndex = left.pageIndex;
-        // The setting may have changed while it was set aside, before its pages were made again.
+        folded.clear();
+        folded.addAll(left.folded);
+        // The settings may have changed while it was set aside, before its pages were made again.
+        settleFolds();
         if (pagedSplit != settings.splitSteps) repage();
         sessionStart = left.started;
         checked.clear();
@@ -1241,6 +1263,7 @@ final class Cook implements Ui.Actions {
         recipeGeneration++;
         pages = Collections.emptyList();
         pageIndex = 0;
+        folded.clear();
         servings = 0;
         checked.clear();
         logged = false;
@@ -1302,8 +1325,10 @@ final class Cook implements Ui.Actions {
         if (page == Model.Page.RECIPE) {
             startCooking();
         } else if (page == Model.Page.STEP) {
-            if (pageIndex < pages.size() - 1) {
-                pageIndex++;
+            int onward = onward();
+            if (onward >= 0) {
+                if (settings.allSteps) folded.add(pageIndex);
+                pageIndex = onward;
                 quiet();
                 changed();
                 autoRead();
@@ -1322,20 +1347,77 @@ final class Cook implements Ui.Actions {
             page = Model.Page.STEP;
             changed();
         } else if (page == Model.Page.STEP) {
-            if (pageIndex > 0) {
-                pageIndex--;
+            // With every step folded, the last one opens again before any other.
+            int back = folded.contains(pageIndex) ? pageIndex : pageIndex - 1;
+            if (back >= 0) {
+                folded.remove(back);
+                pageIndex = back;
                 quiet();
                 changed();
                 autoRead();
             } else {
-                page = Model.Page.RECIPE;
-                quiet();
-                updateAwake();
-                changed();
+                backToRecipe();
             }
         } else if (page == Model.Page.RECIPE) {
             home();
         }
+    }
+
+    @Override public synchronized void backToRecipe() {
+        if (host == null || page != Model.Page.STEP) return;
+        page = Model.Page.RECIPE;
+        quiet();
+        updateAwake();
+        changed();
+    }
+
+    @Override public synchronized void fold(int step) {
+        if (host == null || !settings.allSteps || page != Model.Page.STEP || step < 0 || step >= pages.size()) return;
+        int before = pageIndex;
+        if (!folded.remove(step)) folded.add(step);
+        pageIndex = firstOpen();
+        // Another step than the one at hand, done ahead of its turn or looked at again, changes nothing for what is read aloud.
+        boolean atHand = step == before || pageIndex != before;
+        if (atHand) quiet();
+        changed();
+        if (atHand && !folded.contains(pageIndex)) autoRead();
+    }
+
+    /** Where Next leads: to the page after this one or, with every step on one page, the next step not folded. Below zero at the end. */
+    private int onward() {
+        for (int i = pageIndex + 1; i < pages.size(); i++) if (!folded.contains(i)) return i;
+        return -1;
+    }
+
+    private int firstOpen() {
+        for (int i = 0; i < pages.size(); i++) if (!folded.contains(i)) return i;
+        return Math.max(0, pages.size() - 1);
+    }
+
+    /** Whether the recipe being cooked has a place worth asking about before it is forgotten. */
+    private boolean underWay() {
+        return pageIndex > 0 || !folded.isEmpty();
+    }
+
+    /**
+     * The folds for the page at hand, after it came from a restart, from a recipe set aside or from the other layout: every
+     * step before it is done. Where each step has the screen to itself, nothing is folded.
+     */
+    private void settleFolds() {
+        if (!settings.allSteps) {
+            folded.clear();
+            return;
+        }
+        for (int i = 0; i < pageIndex; i++) folded.add(i);
+        pageIndex = firstOpen();
+    }
+
+    /** The recipe's steps are about to be split otherwise. A step stays folded when all of it was. */
+    private void refold(List<Pages.Page> paged) {
+        Set<Integer> open = new HashSet<>();
+        for (int i = 0; i < pages.size(); i++) if (!folded.contains(i)) open.add(pages.get(i).step);
+        folded.clear();
+        for (int i = 0; i < paged.size(); i++) if (!open.contains(paged.get(i).step)) folded.add(i);
     }
 
     /** False for the echo of a command that just ran: a gesture or a clap can fire twice. */
@@ -1577,9 +1659,14 @@ final class Cook implements Ui.Actions {
     // Timers.
 
     @Override public synchronized void startTimer(String label, int seconds) {
-        if (host == null) return;
+        // With every step on one page a new timer from the sheet can be for any of them, so it is named for none.
+        if (host != null) startTimer(page == Model.Page.STEP && !settings.allSteps ? pageIndex : -1, label, seconds);
+    }
+
+    /** A timer of the page with this number, or of none below zero. */
+    private void startTimer(int step, String label, int seconds) {
         String name = recipeId.isEmpty() ? "" : recipe != null ? recipe.name : recipeName;
-        int id = timers.start(timerName(label), seconds, recipeId, name, page == Model.Page.STEP ? pageIndex : -1, clock.millis());
+        int id = timers.start(step < 0 ? label : strings.stepWord + " " + (step + 1) + " · " + label, seconds, recipeId, name, step, clock.millis());
         if (id == 0) {
             banner = strings.tooManyTimers;
             bannerOwner = Trouble.TIMERS;
@@ -1588,17 +1675,17 @@ final class Cook implements Ui.Actions {
     }
 
     @Override public synchronized boolean stepTimer(String label, int seconds) {
-        if (host == null) return true;
-        int step = page == Model.Page.STEP ? pageIndex : -1;
-        for (Timers.Timer timer : timers.list(clock.millis())) {
-            if (timer.total == seconds && timer.step == step && timer.recipe.equals(recipeId)) return false;
-        }
-        startTimer(label, seconds);
-        return true;
+        return stepTimer(pageIndex, label, seconds);
     }
 
-    private String timerName(String label) {
-        return recipe != null && page == Model.Page.STEP && !pages.isEmpty() ? strings.stepWord + " " + (pageIndex + 1) + " · " + label : label;
+    @Override public synchronized boolean stepTimer(int step, String label, int seconds) {
+        if (host == null) return true;
+        int at = page == Model.Page.STEP ? step : -1;
+        for (Timers.Timer timer : timers.list(clock.millis())) {
+            if (timer.total == seconds && timer.step == at && timer.recipe.equals(recipeId)) return false;
+        }
+        startTimer(at, label, seconds);
+        return true;
     }
 
     /** The first of the step's timers that does not run yet. */
@@ -1943,7 +2030,7 @@ final class Cook implements Ui.Actions {
 
     @Override public synchronized void askEnd() {
         if (host == null) return;
-        if (recipe != null && (pageIndex > 0 || timers.any())) ask(String.format(strings.endAsk, recipe.name, pageIndex + 1), strings.endCooking, this::backToPlan);
+        if (recipe != null && (underWay() || timers.any())) ask(String.format(strings.endAsk, recipe.name, pageIndex + 1), strings.endCooking, this::backToPlan);
         else if (resume != null) ask(String.format(strings.endAsk, recipeName, resume.page + 1), strings.endCooking, this::backToPlan);
         else backToPlan();
     }
@@ -2008,6 +2095,55 @@ final class Cook implements Ui.Actions {
         return Pages.text(recipe, pages.get(index), recipe.factor(servings), strings.decimalComma);
     }
 
+    /** What its page shows of one step, under this title, with these words and this note on its numbers. */
+    private Model.Step step(int index, String title, String text, String note) {
+        Pages.Page at = pages.get(index);
+        Recipe.Step step = recipe.steps.get(at.step);
+        List<StepText.Run> runs = StepText.runs(text);
+        StepText.Run ownTimer = null;
+        List<Recipe.Ingredient> ingredients = Collections.emptyList();
+        if (at.part == 0) {
+            ingredients = step.ingredients;
+            if (step.seconds > 0) {
+                boolean named = false;
+                for (StepText.Run run : runs) named |= run.seconds == step.seconds;
+                if (!named) ownTimer = StepText.timers(step, "", "min").get(0);
+            }
+        }
+        return new Model.Step(index + 1, title, runs, ownTimer, ingredients, at.pictures, note);
+    }
+
+    /** What is said of a step whose numbers stay as written though the servings changed, or an empty string. */
+    private String fixedNote(Recipe.Step step, double factor) {
+        if (Math.abs(factor - 1) <= 0.001 || !Instructions.hasFixedNumbers(step)) return "";
+        return String.format(strings.fixedNumbers, strings.servingsFor(recipe.servings, recipe.servingsText));
+    }
+
+    /** Every step for the page that shows them all. */
+    private List<Model.Step> everyStep(double factor) {
+        if (stepsPages == pages && stepsFactor == factor && stepsStrings == strings) return steps;
+        // One line says of all the steps that their numbers stay as written. Where some do change, each step speaks for itself.
+        boolean each = false;
+        for (Recipe.Step step : recipe.steps) each |= Instructions.scales(step);
+        List<Model.Step> all = new ArrayList<>();
+        List<String> texts = Pages.texts(recipe, pages, factor, strings.decimalComma);
+        stepsNote = "";
+        String before = "";
+        String note = "";
+        for (int i = 0; i < pages.size(); i++) {
+            Recipe.Step step = recipe.steps.get(pages.get(i).step);
+            if (pages.get(i).part == 0) note = fixedNote(step, factor);
+            if (!each && !note.isEmpty()) stepsNote = note;
+            all.add(step(i, step.title.equals(before) ? "" : step.title, texts.get(i), each ? note : ""));
+            before = step.title;
+        }
+        steps = Collections.unmodifiableList(all);
+        stepsPages = pages;
+        stepsFactor = factor;
+        stepsStrings = strings;
+        return steps;
+    }
+
     private Model model() {
         LocalDate today = LocalDate.now(clock);
         double factor = recipe == null ? 1 : recipe.factor(servings);
@@ -2024,31 +2160,14 @@ final class Cook implements Ui.Actions {
             }
             day.add(meal);
         }
-        int pageNumber = 0;
-        String stepTitle = "";
-        List<StepText.Run> runs = Collections.emptyList();
-        StepText.Run ownTimer = null;
-        List<Recipe.Ingredient> stepIngredients = Collections.emptyList();
+        Model.Step atHand = NO_STEP;
+        List<Model.Step> all = null;
         String readyAround = "";
-        String fixedNote = "";
-        List<String> stepPictures = Collections.emptyList();
         if (recipe != null && !pages.isEmpty()) {
-            Pages.Page current = pages.get(Math.min(pageIndex, pages.size() - 1));
-            Recipe.Step step = recipe.steps.get(current.step);
-            pageNumber = pageIndex + 1;
-            stepTitle = step.title;
-            stepPictures = current.pictures;
-            if (Math.abs(factor - 1) > 0.001 && Instructions.hasFixedNumbers(step)) fixedNote = String.format(strings.fixedNumbers, strings.servingsFor(recipe.servings, recipe.servingsText));
-            String text = currentText();
-            runs = StepText.runs(text);
-            if (current.part == 0) {
-                stepIngredients = step.ingredients;
-                if (step.seconds > 0) {
-                    boolean named = false;
-                    for (StepText.Run run : runs) named |= run.seconds == step.seconds;
-                    if (!named) ownTimer = StepText.timers(step, "", "min").get(0);
-                }
-            }
+            int index = Math.min(pageIndex, pages.size() - 1);
+            Recipe.Step step = recipe.steps.get(pages.get(index).step);
+            atHand = step(index, step.title, currentText(), fixedNote(step, factor));
+            if (settings.allSteps && page == Model.Page.STEP) all = everyStep(factor);
             long ready = cooking ? StepText.readyAt(sessionStart, recipe) : -1;
             if (ready > 0) {
                 LocalTime time = java.time.Instant.ofEpochMilli(ready).atZone(clock.getZone()).toLocalTime();
@@ -2065,9 +2184,9 @@ final class Cook implements Ui.Actions {
         return new Model(page, version, strings, settings.textSize, settings.textMost, homeOnly && page != Model.Page.HOME ? null : banner, confirmText, confirmLabel, strings.date(today), settings.configured(), days, planLoading,
             query, order, Collections.unmodifiableList(new ArrayList<>(recipes)), recipesLoading, recipesMore,
             recipe, recipeName, recipeImage, recipeLoading, servings, factor, copyChecked(),
-            recipe == null ? Collections.<Recipe.Ingredient>emptyList() : recipe.ingredients(), resumeAt, pageNumber, pages.size(), stepTitle, runs, ownTimer,
-            stepIngredients, peek(pageIndex - 1), peek(pageIndex + 1), readyAround, settings.voice != Settings.Voice.OFF, settings.swipeSteps, fixedNote, canLog, logged,
-            cut ? strings.planCut : "", stepPictures, settings.showPlan);
+            recipe == null ? Collections.<Recipe.Ingredient>emptyList() : recipe.ingredients(), resumeAt, atHand.number, pages.size(), atHand.title, atHand.runs, atHand.ownTimer,
+            atHand.ingredients, all != null ? "" : peek(pageIndex - 1), all != null ? "" : peek(pageIndex + 1), readyAround, settings.voice != Settings.Voice.OFF, settings.swipeSteps, all != null ? stepsNote : atHand.fixedNote, canLog, logged,
+            cut ? strings.planCut : "", atHand.pictures, settings.showPlan, onward() < 0, all, all == null ? Collections.<Integer>emptySet() : new HashSet<>(folded));
     }
 
     private Set<Recipe.Ingredient> copyChecked() {

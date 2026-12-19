@@ -75,6 +75,18 @@
       "description": "Today and the days after it. Meals planned today come first, one tap from cooking. Norish shares only this week and this month, so with it the plan ends at the later of the two."
     },
     {
+      "key": "stepLayout",
+      "type": "select",
+      "title": "Show the steps",
+      "default": "One at a time",
+      "options": [
+        "One at a time",
+        "All on one page"
+      ],
+      "group": "Cooking",
+      "description": "One at a time fills the screen with one step, to read from across the kitchen. All on one page lists every step beside the ingredients, and touching a step folds it to its number once it is done."
+    },
+    {
       "key": "textSize",
       "type": "select",
       "title": "Size of a step's text",
@@ -101,6 +113,10 @@
       "title": "Swipe to change steps",
       "default": true,
       "group": "Cooking",
+      "visibleWhen": {
+        "key": "stepLayout",
+        "equals": "One at a time"
+      },
       "description": "Turn off if a splashing hand keeps changing the step."
     },
     {

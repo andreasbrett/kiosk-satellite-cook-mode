@@ -73,6 +73,7 @@ public final class TextTest {
         assert pages.size() == 4 && Pages.of(without, true).size() == 4 : pages.size();
         for (int i = 0; i < pages.size(); i++) {
             String words = Pages.text(recipe, pages.get(i), 2, true);
+            assert words.equals(Pages.texts(recipe, pages, 2, true).get(i)) : "The page with every step says the same";
             assert words.equals(Pages.text(without, Pages.of(without, true).get(i), 2, true)) && words.indexOf(Recipe.PICTURE) < 0 : words;
         }
         assert pages.get(0).pictures.equals(Collections.singletonList("a")) && pages.get(1).pictures.equals(Collections.singletonList("b"))
