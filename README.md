@@ -55,10 +55,15 @@ A [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) plugin for your
 
 Make it yours:
 
-| No meal plan? Turn it off | All the ingredients beside a step | Warm kitchen |
-| :---: | :---: | :---: |
-| ![The first page without the meal plan: the search and the recipes over the whole page](docs/images/home-no-plan.png) | ![A step with the whole ingredient list open beside it, two of the ingredients ticked off](docs/images/step-list.png) | ![The first page on a cream ground with herb green, the meal plan beside the recipes](docs/images/home-warm.png) |
-| The recipes and the search take the whole page | The list button opens them, and they stay open from step to step | Cream while the kiosk is light, deep brown while it is dark |
+| Every step on one page | All the ingredients beside a step |
+| :---: | :---: |
+| ![Every step of a goulash in a list beside its ingredients, the first step folded to its name and the second one at hand](docs/images/all-steps.png) | ![A step with the whole ingredient list open beside it, two of the ingredients ticked off](docs/images/step-list.png) |
+| The whole recipe in view. Touch a step once it is done, and it folds | The list button opens them, and they stay open from step to step |
+
+| No meal plan? Turn it off | Warm kitchen |
+| :---: | :---: |
+| ![The first page without the meal plan: the search and the recipes over the whole page](docs/images/home-no-plan.png) | ![The first page on a cream ground with herb green, the meal plan beside the recipes](docs/images/home-warm.png) |
+| The recipes and the search take the whole page | Cream while the kiosk is light, deep brown while it is dark |
 
 Also built in:
 
@@ -81,6 +86,7 @@ All of it in more words:
 - **Pictures.** Recipes and meals show their photos, loaded at the size they are shown so an old tablet copes. With Mealie a step shows the photos uploaded into it, each one whole: beside the step's words on a tablet lying down, under them on one standing up.
 - **A recipe before you start.** Its photo, times, ingredients to tick off, and servings that rescale every amount, including the amounts inside the steps. Chips warn of what is worth planning around: an overnight rest, a long wait, the oven's temperature.
 - **One big step at a time.** The text grows to fill the screen for a short step and shrinks for a long one, within the size you choose, with the steps around it fading away. Swipe in any direction or press Next. Long imported steps split into paragraphs. Each step shows its own ingredients, with Mealie the ones linked to it in the recipe's editor. The list button opens all of them beside the step, to tick off as you go, and they stay open from step to step.
+- **Or every step on one page.** With **Show the steps** set to **All on one page**, the steps stand in a list beside the ingredients. A touch folds a step to its number once it is done, and another opens it again. **Next step** folds the one at hand, which alone has a colored number, and brings the next into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes.
 - **Honest amounts.** The amounts the recipe app knows scale: Tandoor's, also inside the steps, Norish's ingredient list with each step's share of it, and Mealie's ingredient list with the lines each step names. A number simply typed into a step stays as written, so with changed servings the step says for how many servings its words were written.
 - **Timers from the recipe's own words.** "Simmer for 10–15 minutes" shows the duration as a chip in the sentence: tap it and the timer runs. English, Slovenian, German and French durations are read whatever language you choose, and in the first three also numbers in words, such as "an hour and 20 minutes" or "pet minut". A range or a choice of two times runs the shorter one, the first moment to check. Anything unclear, such as a time of day, stays plain text, and so does a limit such as "up to 10 minutes". Several run at once, with pause, plus and minus one minute and an alarm that a touch anywhere stops. They keep running when you leave the recipe or close the panel, when a small card shows them over the dashboard and the screensaver. A black screensaver turns the screen off, so there the card shows only once a timer rings.
 - **Read aloud.** The tablet's own voice, or Home Assistant's through the kiosk's announcements, which is how a kiosk gets a Slovenian voice, with no card over the step. Each step can read itself.
@@ -217,9 +223,10 @@ Opening one recipe can also say it is private and not shared with the token's us
 | | Test connection | Checks both, and says which app answered and how many recipes it has. |
 | Meal plan | Show the meal plan | Turn off if you do not plan meals: the first page then gives its whole width to the recipes and the search, and a recipe being cooked keeps its card above them. The plan is still read, for the **Today's meals** sensor and **Cook today's meal**. |
 | | Days of the meal plan | Today and the days after it, 1 to 14. Norish shares only this week and this month, so with it the plan ends at the later of the two, and the first page says so. |
-| Cooking | Size of a step's text | Normal, Large or Extra large. Short steps grow and long ones shrink within it. |
+| Cooking | Show the steps | One at a time fills the screen with one step. All on one page lists every step beside the ingredients, and touching a step folds it to its number once it is done. |
+| | Size of a step's text | Normal, Large or Extra large. Short steps grow and long ones shrink within it. With every step on one page the words are three quarters of it. |
 | | Split long steps | Shows each paragraph of a long step as a step of its own. |
-| | Swipe to change steps | Turn off if a splashing hand keeps changing the step. |
+| | Swipe to change steps | Turn off if a splashing hand keeps changing the step. Only for one step at a time. |
 | | Record the meal in Tandoor or Mealie | Ask, Always or Never. Tandoor adds the meal to its cook log, and Never also keeps opened recipes out of its recently viewed list. Mealie makes today the recipe's last made day. Not with Norish, which keeps none. |
 | | Language | Auto, English, Slovenščina or Français. |
 | | Look | Kiosk Satellite, or Warm kitchen for a cream or deep brown ground and a herb green, after Norish's look. The timer card over the dashboard keeps the kiosk's colors. |
@@ -247,7 +254,7 @@ Opening one recipe can also say it is private and not shared with the token's us
 | --- | --- |
 | Open Cook Mode, Close Cook Mode, Toggle Cook Mode | The panel. Opening wakes the screen and closes the screensaver. |
 | Cook today's meal | Goes straight to the next meal planned today, reading the plan first when what it has is more than five minutes old, so a meal changed meanwhile counts. Norish's and Mealie's meals have no time, so they count as breakfast at 8:00, lunch at 12:00, dinner at 18:00 and a snack at 21:00. Mealie's other types count as a side right after dinner, a dessert at 19:00 and a drink after the day's meals. A Mealie meal for the whole week is today's meal only when nothing else is planned today. |
-| Next step, Previous step | Move through the recipe. On the first page Next opens today's meal. With the panel closed or under a screensaver, the first one only brings it back. A ringing timer comes first, and the panel comes back after it is cleared. |
+| Next step, Previous step | Move through the recipe. With every step on one page Next folds the step at hand, and Previous opens the one before it again. On the first page Next opens today's meal. With the panel closed or under a screensaver, the first one only brings it back. A ringing timer comes first, and the panel comes back after it is cleared. |
 | Read step | Reads the current step aloud. |
 | Start the step's timer | Starts the first of the step's timers that does not run yet. |
 | One more minute | Starts a ringing timer again for a minute, or else adds a minute to the next one to ring. |
