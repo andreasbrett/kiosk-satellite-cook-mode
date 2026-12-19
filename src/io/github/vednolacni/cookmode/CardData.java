@@ -50,7 +50,10 @@ final class CardData {
 
     private CardData() {}
 
-    /** The few words the cards say themselves. Everything else they show is the cook's own data. */
+    /**
+     * The few words the cards say themselves, in the panel's language, since a template cannot ask which one that is.
+     * Everything else they show is the cook's own data.
+     */
     static Map<String, Object> words(Strings strings) {
         Map<String, Object> words = new LinkedHashMap<>();
         words.put("cooking", strings.cooking);
@@ -60,6 +63,8 @@ final class CardData {
         words.put("time_up", strings.timeIsUp);
         words.put("paused", strings.paused);
         words.put("stop", strings.stop);
+        // As on the panel's own button for a timer that rings.
+        words.put("minute", "+" + strings.duration(1));
         return words;
     }
 

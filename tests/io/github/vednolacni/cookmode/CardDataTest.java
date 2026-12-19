@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -15,12 +16,30 @@ public final class CardDataTest {
 
     public static void main(String[] args) {
         clipping();
+        words();
         pictures();
         plan();
         cooking();
         timers();
         limits();
         System.out.println("CardDataTest passed");
+    }
+
+    /** What the cards say themselves is there in each of the panel's languages, and in that language. */
+    static void words() {
+        Map<String, Object> english = CardData.words(Strings.ENGLISH);
+        assert english.keySet().equals(new HashSet<>(Arrays.asList("cooking", "idle", "timers", "no_timers", "time_up", "paused", "stop", "minute"))) : english;
+        for (Strings strings : Arrays.asList(Strings.ENGLISH, Strings.SLOVENIAN, Strings.FRENCH)) {
+            Map<String, Object> words = CardData.words(strings);
+            assert words.keySet().equals(english.keySet()) : words;
+            for (Map.Entry<String, Object> word : words.entrySet()) {
+                assert word.getValue() instanceof String && !((String) word.getValue()).trim().isEmpty() : word;
+                // A minute is written the same in all three. Every other word is the language's own.
+                boolean same = strings == Strings.ENGLISH || word.getKey().equals("minute");
+                assert same == word.getValue().equals(english.get(word.getKey())) : word;
+            }
+            assert "+1 min".equals(words.get("minute")) && strings.stop.equals(words.get("stop")) && strings.noTimers.equals(words.get("no_timers")) : words;
+        }
     }
 
     static void clipping() {

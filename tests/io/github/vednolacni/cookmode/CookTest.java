@@ -369,6 +369,7 @@ public final class CookTest {
         assert host.subscriptions.contains("dashboard.cards");
         assert host.cardChanges.equals(Arrays.asList("words", "plan", "cooking", "timers")) : host.cardChanges;
         assert "Timers".equals(card("words").get("timers")) && "Nothing is cooking.".equals(card("words").get("idle")) : card("words");
+        assert "+1 min".equals(card("words").get("minute")) && Strings.ENGLISH.stop.equals(card("words").get("stop")) : card("words");
         assert "Today".equals(day(0).get("label")) && Integer.valueOf(0).equals(day(0).get("offset")) && meals(0).isEmpty() : day(0);
         assert Strings.ENGLISH.loading.equals(day(0).get("note")) : day(0);
         assert Boolean.FALSE.equals(card("cooking").get("active")) && card("cooking").size() == 1 : card("cooking");
@@ -752,6 +753,7 @@ public final class CookTest {
         fresh(slovenian);
         source.plan.clear();
         assert "Časovniki".equals(card("words").get("timers")) && "Danes".equals(day(0).get("label")) : card("words");
+        assert Strings.SLOVENIAN.stop.equals(card("words").get("stop")) && !Strings.ENGLISH.stop.equals(card("words").get("stop")) : card("words");
         net.runAll();
         cardsOut();
         assert Strings.SLOVENIAN.nothingToday.equals(day(0).get("note")) : day(0);

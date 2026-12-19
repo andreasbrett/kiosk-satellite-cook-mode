@@ -202,7 +202,9 @@ Cook Mode brings three cards to Kiosk Satellite's native dashboards, under **Inf
 | Cooking now | The recipe being cooked, which step it is at, and the step's words. A tap opens the panel at that step. | **Lines of the step**, 1 to 12. |
 | Cooking timers | Every timer, counting down. One that rings has its own **Stop**, which clears it, and **+1 min**. | |
 
-A tap anywhere else on a card opens the panel over the dashboard. What the cards say is in the panel's language. Each card is as tall as what it shows, with **Fit to content** under **Size**.
+A tap anywhere else on a card opens the panel over the dashboard. Each card is as tall as what it shows, with **Fit to content** under **Size**.
+
+What the cards say is in the panel's language, whatever language Kiosk Satellite itself is in. Their names and their settings in the editor are in English, because a plugin gives Kiosk Satellite one name for each. A card of a Cook Mode that is turned off shows the plugin's name beside a plug that is out.
 
 **Start from template** under **Settings > Native Dashboards** has **Kitchen**, listed with Cook Mode's name: the meal plan beside a clock, the recipe being cooked and the timers. Change it as you like afterwards. With **Compass** navigation a native dashboard can be one of the views under **Settings > Navigation**, so today's meals are one swipe away and a recipe one tap more.
 

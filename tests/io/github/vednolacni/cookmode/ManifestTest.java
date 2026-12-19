@@ -94,6 +94,7 @@ public final class ManifestTest {
 
         Map<String, Object> data = published();
         Map<String, Map<String, Map<String, Object>>> settingsOf = new LinkedHashMap<>();
+        Set<String> said = new HashSet<>();
         for (Object item : cards) {
             Map<String, Object> card = Json.object(item);
             String key = Json.text(card.get("key"));
@@ -127,13 +128,16 @@ public final class ManifestTest {
             settingsOf.put(key, rows);
 
             Map<String, Object> template = asset(Json.text(card.get("template")), 65_536);
-            Template checked = new Template(key, plugin, commands, rows.keySet(), data);
+            Template checked = new Template(key, plugin, Json.text(manifest.get("name")), commands, rows.keySet(), data);
             checked.names(template);
             checked.block(template, true, false, new HashSet<String>());
+            said.addAll(checked.words);
             assert checked.links > 0 : key + " opens nothing";
             // A card as tall as what it draws is laid out with no height to share out.
             assert tall && checked.shared == 0 : key;
         }
+        // Each word the plugin sends is one that a card says, and a card reads no other.
+        assert said.equals(Json.object(data.get(CardData.WORDS)).keySet()) : said;
 
         Set<String> keys = new HashSet<>();
         for (Object item : templates) {
@@ -239,6 +243,7 @@ public final class ManifestTest {
         /** What a template may not call a value of its own, because Kiosk Satellite has given the name away. */
         static final List<String> GIVEN = Arrays.asList("card", "entity", "config", "data", "now", "size", "skin", "views", "view", "player", "forecast", "calendars", "todo_lists", "item", "index", "value");
         static final Pattern QUOTED = Pattern.compile("'[^']*'");
+        static final Pattern LETTER = Pattern.compile("\\p{L}");
         static final Pattern NAME = Pattern.compile("(?<![\\w.])([A-Za-z_]\\w*)((?:\\.[A-Za-z_]\\w*)*)(\\s*\\()?");
         static final Pattern LINK = Pattern.compile("ks://plugin/([^/'\\s]*)/?([^/'\\s]*)([^'\\s]*)");
         /** What Cook reads after a command in a link. After one that ends in a slash comes a value. */
@@ -258,18 +263,23 @@ public final class ManifestTest {
 
         final String card;
         final String plugin;
+        /** The plugin's name, the one thing a card says that Cook Mode did not send it. */
+        final String name;
         final Set<String> commands;
         final Set<String> settings;
         /** What each name stands for, where it is something with fields. */
         final Map<String, Object> shapes = new HashMap<>();
         final Set<String> named = new HashSet<>();
+        /** The words of the panel's language that the card reads. */
+        final Set<String> words = new HashSet<>();
         int links;
         /** Blocks that ask for a share of a height nobody has measured. */
         int shared;
 
-        Template(String card, String plugin, Set<String> commands, Set<String> settings, Map<String, Object> data) {
+        Template(String card, String plugin, String name, Set<String> commands, Set<String> settings, Map<String, Object> data) {
             this.card = card;
             this.plugin = plugin;
+            this.name = name;
             this.commands = commands;
             this.settings = settings;
             Map<String, Object> day = merged(Json.object(data.get(CardData.PLAN)).get("days"));
@@ -344,6 +354,9 @@ public final class ManifestTest {
                 assert in(block, "align", PLACES.toArray(new String[0])) && !(block.containsKey("child") && block.containsKey("children")) : card + " " + block.get("align");
             } else if (type.equals("text")) {
                 assert block.containsKey("text") && in(block, "weight", "light", "medium", "semibold", "bold") && in(block, "align", "start", "center", "end") : card + " " + block;
+                // Written out, a text is the plugin's name or has no letters in it.
+                Object written = block.get("text");
+                assert !(written instanceof String) || ((String) written).startsWith("=") || written.equals(name) || !LETTER.matcher((String) written).find() : card + " says \"" + written + "\" itself";
             } else if (type.equals("icon")) {
                 Object icon = block.get("icon");
                 assert icon instanceof String && (((String) icon).startsWith("=") || ICON.matcher((String) icon).matches()) : card + " " + icon;
@@ -415,6 +428,14 @@ public final class ManifestTest {
             for (String literal : found(text, "'([^']*)'")) {
                 if (literal.startsWith("mdi:")) assert ICON.matcher(literal).matches() : card + " " + literal;
             }
+            // A card says nothing in a language of its own: its words come from the plugin, in the panel's language.
+            // The letters it writes itself are the plugin's name, an icon's, a link's, and a word it only compares with.
+            String shown = text.replaceAll("(==|!=)\\s*'[^']*'", "").replaceAll("'[^']*'\\s*(==|!=)", "");
+            for (String literal : found(shown, "'([^']*)'")) {
+                boolean own = literal.equals(name) || literal.startsWith("mdi:") || literal.startsWith("ks://plugin/");
+                assert own || !LETTER.matcher(literal).find() : card + " says '" + literal + "' itself";
+            }
+            words.addAll(found(text, "data\\.words\\.(\\w+)"));
             String bare = QUOTED.matcher(text).replaceAll("''");
             // What a function over a list calls each item is in sight in that function's own words, up to the comma or
             // the bracket that ends them, and nowhere else.
