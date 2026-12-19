@@ -369,6 +369,8 @@ public final class ManifestTest {
                 assert block.containsKey("width") && block.containsKey("height") : card;
             } else if (type.equals("repeat")) {
                 assert block.containsKey("items") && block.get("template") instanceof Map && in(block, "direction", "column", "row", "wrap") : card;
+                // A list with nothing in it still has a gap before it, unless it is hidden.
+                assert block.containsKey("visible") : card + " keeps a gap for an empty list of " + block.get("items");
             }
             if (root) assert type.equals("box") && block.containsKey("padding") : card + " keeps no room around what it draws";
             boolean down = type.equals("column") || type.equals("repeat") && (!block.containsKey("direction") || "column".equals(block.get("direction")));

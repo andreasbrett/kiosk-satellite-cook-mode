@@ -24,6 +24,7 @@
       },
       {
         "type": "repeat",
+        "visible": "=len(days) > 0",
         "items": "=days",
         "as": "day",
         "gap": "=size.gap * 1.5",
@@ -49,6 +50,7 @@
             },
             {
               "type": "repeat",
+              "visible": "=len(day.meals) > 0",
               "items": "=day.meals",
               "as": "meal",
               "gap": "=size.gap",

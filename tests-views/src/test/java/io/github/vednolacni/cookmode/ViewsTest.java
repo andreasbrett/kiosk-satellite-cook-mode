@@ -2767,6 +2767,37 @@ public final class ViewsTest {
         shot("step");
     }
 
+    /** Two of the options as the README shows them: a first page without the meal plan, and all the ingredients beside a step. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void theOptionsForTheReadme() {
+        foodPhotos = true;
+        english = true;
+        Map<String, Object> values = settings("English");
+        values.put("showPlan", false);
+        begin("readme", true, values);
+        open();
+        assertNull("no day of the plan", find(s.today));
+        assertNotNull(find("Beef goulash"));
+        assertFalse("the photos are in", picturesPending(content));
+        shot("home-no-plan");
+        tap(find("Beef goulash"));
+        tap(find(s.startCooking));
+        later(400);
+        assertNotNull(containing("Finely chop"));
+        tap(described(s.ingredients));
+        // The whole recipe's, not only this step's, with two of them in the pot already.
+        assertNotNull(find("garlic"));
+        tap(find("beef, for stewing"));
+        tap(find("onions"));
+        shot("step-list");
+        // It stays beside the next step, with what was ticked.
+        tap(find(s.nextStep));
+        later(400);
+        assertNotNull(find("2 / 7"));
+        assertTrue("the list is still open", described(s.ingredients).isSelected());
+        assertNotNull(find("garlic"));
+    }
+
     // A step's own photos, as Mealie keeps them.
 
     /**

@@ -42,6 +42,7 @@
       },
       {
         "type": "repeat",
+        "visible": "=len(list) > 0",
         "items": "=list",
         "as": "t",
         "gap": "=size.gap * 1.5",
