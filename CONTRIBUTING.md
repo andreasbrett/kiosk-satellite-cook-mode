@@ -54,7 +54,7 @@ Keep to one topic for each pull request. French came as two: the language itself
 ### What a pull request needs
 
 - **Tests for what it changes.** See [Where the tests go](#where-the-tests-go).
-- **The README**, when a setting changes or the plugin does something new. If the change sends anything anywhere new, or keeps something new on the tablet, the README's *Where data goes* has to say so.
+- **The README**, when a setting changes or the plugin does something new. If the change sends anything anywhere new, or keeps something new on the tablet, the README's *Where data goes* has to say so. Its pictures of the panel are the `readme-*` screenshots of the **Views** workflow, and `docs/images/source/` draws the name and the two tablets at its top.
 - **The manifest**, `kiosk-satellite-plugin.json`, when a setting, a command or a trigger changes. `ManifestTest` fails when the manifest and the code disagree, in either direction.
 - **Not the version and not the changelog.** Releases are the maintainer's. Say in the pull request, in one line, what the changelog should say.
 - **Nothing else.** No reformatting of lines the change does not touch.
@@ -141,7 +141,7 @@ Translate as you would say it at the stove, and have someone fluent read it befo
    - Add the setting's name to the list in `words()`. It checks that every text is there for every recipe app, fills in the same things as English and has no braces left.
    - Write a method like `french()` and one like `frenchUnits()`. Pin the servings for 0, ½, 1, 1½, 2, 5, 12,5 and 101, the keypad's rows, the setting and the device's code, a date, and a whole sentence or two for each recipe app.
    - The length of a row that `frenchUnits()` checks grows with your columns.
-7. **The README**: the line that names the languages, and the Language row under Settings.
+7. **The README**: the lines that name the languages, under Features, and the Language row of the settings, under Guides.
 8. **Look at it.** The **Views** screenshots are in English and Slovenian, so install the ZIP of a **Build** run on your fork and walk through every page. Words are longer in some languages than a button is wide. `theLogButtonIsWholeInSlovenianOnASmallTablet` in `ViewsTest` shows how to pin one that was cut.
 
 To mend a translation, send the changed words and say what was wrong with the old ones.

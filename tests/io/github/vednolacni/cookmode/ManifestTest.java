@@ -66,7 +66,31 @@ public final class ManifestTest {
             earlier.add(key);
         }
         dashboard(manifest);
+        readme(Json.text(manifest.get("minAppVersion")));
         System.out.println("ManifestTest passed");
+    }
+
+    /**
+     * KS shows the README of the release's tag before it installs or updates, where nothing can be mended any more. So
+     * it names the oldest KS the manifest does, and every picture, file and heading it leads to is there.
+     */
+    static void readme(String oldest) throws Exception {
+        String readme = read("README.md");
+        assert Files.size(Paths.get("README.md")) <= 128 * 1024;
+        assert readme.contains("/badge/Kiosk%20Satellite-" + oldest + "%2B-") && readme.contains("Kiosk Satellite **" + oldest + "** or newer") : "The README names another oldest KS than " + oldest;
+        Matcher local = Pattern.compile("(?:src|srcset)=\"(?!https:)([^\"]+)\"|\\]\\((?!https:)([^)#]+)(?:#[^)]*)?\\)").matcher(readme);
+        int files = 0;
+        for (; local.find(); files++) {
+            String path = local.group(1) != null ? local.group(1) : local.group(2);
+            assert Files.exists(Paths.get(path)) : "The README leads to " + path;
+        }
+        assert files >= 20 : files;
+        // KS opens a bare #part as a page of GitHub's that is not there, so a link to a part is a whole address.
+        assert !readme.contains("](#") && !readme.contains("\"#") : "A link in the README that only works on GitHub";
+        Set<String> parts = new HashSet<>();
+        Matcher heading = Pattern.compile("(?m)^#{1,6} (.+)$").matcher(readme);
+        while (heading.find()) parts.add(heading.group(1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 -]", "").replace(' ', '-'));
+        for (String part : found(readme, "kiosk-satellite-cook-mode#([^\")]+)[\")]")) assert parts.contains(part) : "The README has no " + part;
     }
 
     // The cards and the dashboard to start from. Nothing here can draw a template, so everything a tablet would only

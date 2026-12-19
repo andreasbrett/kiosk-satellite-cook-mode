@@ -1,0 +1,25 @@
+<!doctype html>
+<!--
+  The name beside the icon, for the top of the README. Draws logo-wide.png with ?light, logo-wide-dark.png with ?dark
+  and logo-wide-auto.png, which has to read on either ground, with ?auto:
+
+    chrome --headless=new --allow-file-access-from-files --default-background-color=00000000 --force-device-scale-factor=2
+           --window-size=900,220 --virtual-time-budget=9000 --screenshot=logo.png "file:///.../logo.html?light"
+
+  Then cut to its edges and scaled to 840 pixels, twice the width the README shows it at. The font is Rubik, as in the panel.
+-->
+<html><head><meta charset="utf-8"><title>Cook Mode</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500..900&display=block">
+<style>
+  html, body { margin: 0; background: transparent; }
+  .logo { display: inline-flex; align-items: center; gap: 22px; padding: 12px; }
+  /* The icon's steam lets its ground through, so the tile's own color is behind it here. */
+  .logo img { width: 150px; height: 150px; display: block; border-radius: 30.5px; background: linear-gradient(#f69e42, #d6542c); }
+  .word { font-family: Rubik; font-weight: 700; font-size: 104px; letter-spacing: -0.035em; line-height: 1; white-space: nowrap; padding-right: 8px; }
+  .word b { font-weight: 700; background-clip: text; -webkit-background-clip: text; color: transparent; padding-right: 6px; }
+  .light .word { color: #1f2328; } .light b { background-image: linear-gradient(100deg, #ef8a35 0%, #d6542c 85%); }
+  .dark .word { color: #f3f6fa; } .dark b { background-image: linear-gradient(100deg, #fbb062 0%, #ee6a3c 85%); }
+  .auto .word { color: #cf5a30; } .auto b { background-image: linear-gradient(100deg, #e2702f 0%, #f39a41 85%); }
+</style></head>
+<body><div class="logo" id="logo"><img src="../../../assets/icon.png" alt=""><span class="word">Cook <b>Mode</b></span></div>
+<script>document.getElementById('logo').classList.add(location.search.slice(1) || 'light');</script></body></html>
