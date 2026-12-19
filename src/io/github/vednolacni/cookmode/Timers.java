@@ -20,7 +20,7 @@ final class Timers {
         final State state;
         /** Whole seconds left, rounded up, so a timer shows 0:01 until it rings. Zero while ringing. */
         final int left;
-        /** The recipe and page that started it, so a tap can return there. Empty and -1 when none. */
+        /** The recipe that started it, and which of its steps did, so that a step's timer is not started twice. Empty and -1 when none. */
         final String recipe;
         final int step;
         /** When it rings in epoch milliseconds, or when it rang, or while paused, the milliseconds left. */
@@ -63,7 +63,7 @@ final class Timers {
         final String recipe;
         /** Only for the eye, so it is not saved: the snapshot has no room for it. Empty when it is not known. */
         final String recipeName;
-        int step;
+        final int step;
         State state = State.RUNNING;
         /** While running, when it rings in epoch milliseconds. */
         long endsAt;
@@ -156,11 +156,6 @@ final class Timers {
         boolean was = moved;
         moved = false;
         return was;
-    }
-
-    /** This recipe's pages are numbered otherwise from now on: its timers keep their names, and none is taken for one of another page. */
-    void unlink(String recipe) {
-        for (Entry entry : entries) if (entry.recipe.equals(recipe)) entry.step = -1;
     }
 
     boolean pause(int id, long now) {

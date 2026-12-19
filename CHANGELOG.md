@@ -7,7 +7,7 @@ Every step on one page.
 - **Added** **Show the steps** under **Cooking**, for those who cook with the whole recipe in view. **All on one page** lists every step beside the ingredients, with its timers and photos. A touch on a step folds it to its number, as done, and another opens it again. **Next step** folds the step at hand and brings the next one into view. On a screen too narrow for both, such as a smaller tablet standing up, the list button puts the ingredients in the steps' place, and each step says which of them it takes. One step at a time stays the default.
 - **Changed** a touch just above or below a timer in a step's words starts it too, as one just beside it did.
 - **Fixed** turning **Split long steps** on or off while cooking left the old words on the page when the step kept its number, and could take a running timer for one of another step.
-- **Fixed** on a screen narrower than 500 dp, such as a phone's, the last buttons under a step were cut off beside **Next step**. It now stands below them.
+- **Fixed** on a narrow screen standing up, such as a phone's, the last buttons under a step were cut off beside **Next step**. It now stands below them.
 
 ## 0.5.0
 

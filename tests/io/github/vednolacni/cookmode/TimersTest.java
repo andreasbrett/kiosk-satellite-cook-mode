@@ -75,13 +75,6 @@ public final class TimersTest {
         assert timers.due(now + 100_000).size() == 1;
         assert timers.dismissRinging() == 2 && !timers.any() && timers.nextDue() == -1;
 
-        // A recipe's pages numbered otherwise: its timers belong to none of them, and keep their names. Another recipe's stay.
-        Timers linked = new Timers();
-        linked.start("Step 3 · 5 min", 300, "12", "", 2, now);
-        linked.start("Step 3 · 9 min", 540, "13", "", 2, now);
-        linked.unlink("12");
-        assert linked.list(now).get(0).step == -1 && "Step 3 · 5 min".equals(linked.list(now).get(0).label) && linked.list(now).get(1).step == 2;
-
         // One more minute: a ringing timer starts again and stops ringing.
         int again = timers.start("Again", 30, "", "", -1, now);
         timers.due(now + 30_000);

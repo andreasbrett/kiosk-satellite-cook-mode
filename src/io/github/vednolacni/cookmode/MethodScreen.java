@@ -78,7 +78,7 @@ final class MethodScreen implements Screen {
         this.panelOpen = panelOpen;
         this.openTimers = openTimers;
         this.moved = moved;
-        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, widthPx, false, actions::backToRecipe, openTimers, wide ? null : this::togglePanel);
+        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, widthPx, heightPx, false, actions::backToRecipe, openTimers, wide ? null : this::togglePanel);
 
         // The ingredients as on the recipe's own page, where the cook has just seen them.
         ingredients = new IngredientList(parts, actions, "surface");
@@ -358,10 +358,11 @@ final class MethodScreen implements Screen {
             nearPhotos();
         }
 
-        /** The photos a screenful away or closer are in memory, so they are there by the time the steps are scrolled to them. */
+        /** The photos of open steps a screenful away or closer are in memory, so they are there by the time the steps are scrolled to them. */
         private void nearPhotos() {
-            int room = getHeight();
-            for (Row row : rows) if (row.photos != null) row.photos.near(row.line.getBottom() >= getScrollY() - room && row.line.getTop() <= getScrollY() + 2 * room);
+            int from = getScrollY() - getHeight();
+            int to = getScrollY() + 2 * getHeight();
+            for (Row row : rows) if (row.photos != null) row.photos.near(!row.folded && row.line.getBottom() >= from && row.line.getTop() <= to);
         }
 
         private void bring(View row, int room) {

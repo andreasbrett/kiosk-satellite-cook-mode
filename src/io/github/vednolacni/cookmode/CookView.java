@@ -51,6 +51,8 @@ final class CookView extends FrameLayout {
     private boolean shownAll;
     private long shownVersion = -1;
     private int width;
+    /** The width the pages were last laid out for. Many small changes count as the one they add up to. */
+    private int laidOutFor;
     private int height;
     private boolean ingredientsOpen;
     private Model model;
@@ -70,6 +72,7 @@ final class CookView extends FrameLayout {
         parts = new Parts(context, theme);
         DisplayMetrics display = context.getResources().getDisplayMetrics();
         width = display.widthPixels;
+        laidOutFor = width;
         height = display.heightPixels;
     }
 
@@ -131,13 +134,16 @@ final class CookView extends FrameLayout {
     @Override protected void onSizeChanged(int newWidth, int newHeight, int oldWidth, int oldHeight) {
         super.onSizeChanged(newWidth, newHeight, oldWidth, oldHeight);
         // Turning the tablet changes the width. A bar coming or going takes a little height, which is no reason for a new page.
-        boolean turned = Math.abs(newWidth - width) >= parts.px(SAME_WIDTH_DP);
+        boolean turned = Math.abs(newWidth - laidOutFor) >= parts.px(SAME_WIDTH_DP);
         width = newWidth;
-        if (turned) height = newHeight;
-        if (turned && model != null) post(() -> Parts.guard(this::rebuild));
+        if (!turned) return;
+        laidOutFor = newWidth;
+        height = newHeight;
+        if (model != null) post(() -> Parts.guard(this::rebuild));
     }
 
     private void rebuild() {
+        laidOutFor = width;
         leaveScreen();
         home = null;
         removeAllViews();

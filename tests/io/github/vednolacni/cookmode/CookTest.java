@@ -2088,10 +2088,19 @@ public final class CookTest {
         net.runAll();
         assertAt(5, 0, 1, 2, 3);
         assert "Step 3 · 10 min".equals(cook.timers().get(0).label) && cook.stepTimer(ui.model.steps.get(2), "10 min", 600) : "Another step has that number now, and its own timer";
+        assert cook.stepTimer(ui.model.steps.get(1), "10 min", 600) : "So has each part of a step";
+        assert !cook.stepTimer(ui.model.steps.get(4), "10 min", 600) : "The step that started it is the last one now";
         fold(4);
         cook.configure(whole);
         net.runAll();
         assertAt(3, 0, 1, 2);
+        // The same after the recipe was left with its timers running, and the setting changed before it was opened again.
+        cook.home();
+        cook.askEnd();
+        cook.confirm(true);
+        cook.configure(onOnePage());
+        cooking();
+        assert ui.model.pageCount == 5 && !cook.stepTimer(ui.model.steps.get(4), "10 min", 600) && cook.stepTimer(ui.model.steps.get(3), "10 min", 600);
     }
 
     /** Paging and the search for hints happen on the network thread, never under the lock the main thread waits on. */

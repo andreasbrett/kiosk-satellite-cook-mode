@@ -90,7 +90,7 @@ final class StepScreen implements Screen {
         this.strip = strip;
         peeks = heightPx >= parts.px(PEEKS_FROM_DP);
         shortPeeks = heightPx < parts.px(WHOLE_PEEKS_FROM_DP);
-        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, widthPx, true, actions::previous, openTimers, this::togglePanel);
+        frame = new CookingFrame(parts, actions, images, strings, withPlan, wide, widthPx, heightPx, true, actions::previous, openTimers, this::togglePanel);
         Runnable forward = () -> frame.move(actions::next);
         Runnable backward = () -> frame.move(actions::previous);
 

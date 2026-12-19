@@ -63,6 +63,8 @@ final class Cook implements Ui.Actions {
     /** A kiosk before 2026.11.1 refuses to read while it is reading. How often to try the newest text, and how many times. */
     static final long SPEECH_AGAIN_MS = 1_500L;
     static final int SPEECH_TRIES = 80;
+    /** No recipe has as many steps, so a step and which part of it a page is fit in one number. */
+    private static final int PART_APART = 1_000;
     /** Home Assistant turns a longer state into unknown. */
     static final int STATE_MOST = 255;
     /** The dock keeps one size: a wrapped overlay that resizes shows stale frames on slow tablets. */
@@ -1176,7 +1178,6 @@ final class Cook implements Ui.Actions {
                 pages = paged;
                 pagedSplit = split;
                 pageIndex = settings.allSteps ? firstOpen() : Math.min(pageIndex, Math.max(0, pages.size() - 1));
-                timers.unlink(recipeId);
                 changed();
             }
         });
@@ -1676,9 +1677,9 @@ final class Cook implements Ui.Actions {
     }
 
     /** A timer of the page with this number, or of none below zero. */
-    private void startTimer(int step, String label, int seconds) {
+    private void startTimer(int at, String label, int seconds) {
         String name = recipeId.isEmpty() ? "" : recipe != null ? recipe.name : recipeName;
-        int id = timers.start(step < 0 ? label : strings.stepWord + " " + (step + 1) + " · " + label, seconds, recipeId, name, step, clock.millis());
+        int id = timers.start(at < 0 ? label : strings.stepWord + " " + (at + 1) + " · " + label, seconds, recipeId, name, origin(at), clock.millis());
         if (id == 0) {
             banner = strings.tooManyTimers;
             bannerOwner = Trouble.TIMERS;
@@ -1699,10 +1700,20 @@ final class Cook implements Ui.Actions {
         if (host == null) return true;
         int at = page == Model.Page.STEP ? step : -1;
         for (Timers.Timer timer : timers.list(clock.millis())) {
-            if (timer.total == seconds && timer.step == at && timer.recipe.equals(recipeId)) return false;
+            if (timer.total == seconds && timer.step == origin(at) && timer.recipe.equals(recipeId)) return false;
         }
         startTimer(at, label, seconds);
         return true;
+    }
+
+    /**
+     * What a timer keeps of the page with this number: the recipe's own step and which part of it the page is, or -1 for no
+     * page. Unlike the number it stays the same when the steps are split otherwise, so no timer is taken for one of another step.
+     */
+    private int origin(int at) {
+        if (at < 0 || at >= pages.size()) return -1;
+        Pages.Page from = pages.get(at);
+        return from.part * PART_APART + from.step;
     }
 
     /** The first of the step's timers that does not run yet. */

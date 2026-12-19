@@ -3103,6 +3103,45 @@ public final class ViewsTest {
         }
     }
 
+    /** A screen as small that lies down has no height for a second row, and its width is just enough for one. */
+    @Test @Config(qualifiers = "w480dp-h320dp-land-mdpi")
+    public void aSmallScreenLyingDownKeepsItsHeightForTheWords() {
+        for (boolean all : new boolean[] {true, false}) {
+            if (cook != null) {
+                host.overlays.clear();
+                content.removeAllViews();
+                cook.stop();
+                idle();
+            }
+            begin(all ? "low-all" : "low-one", true, all ? onOnePage("English") : settings("English"));
+            startGoulash();
+            shot("step");
+            View next = find(s.nextStep);
+            assertOnScreen(next);
+            for (String tool : new String[] {s.back, s.timers, s.ingredients}) {
+                View button = described(tool);
+                assertOnScreen(button);
+                assertTrue(tool + " is beside Next", frame(button)[2] <= frame(next)[0] && frame(button)[3] > frame(next)[1]);
+            }
+        }
+    }
+
+    /** A window made narrower by less than counts as another width, time after time, is laid out again once that adds up. */
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void aWindowNarrowedLittleByLittleIsLaidOutAgain() {
+        begin("little", true, onOnePage("Slovenščina"));
+        startGoulash();
+        assertNotNull("beside the steps", find("goveje meso, za golaž"));
+        int height = content.getHeight();
+        for (int width = content.getWidth() - 40; width >= 640; width -= 40) {
+            content.setLayoutParams(new FrameLayout.LayoutParams(width, height));
+            layout(width, height);
+            settle();
+        }
+        assertNull("a button away", find("goveje meso, za golaž"));
+        assertNotNull(described(s.ingredients));
+    }
+
     @Test @Config(qualifiers = "w720dp-h480dp-land-mdpi")
     public void aLongTimeChipIsWholeAmongEveryStep() {
         Map<String, Object> values = onOnePage("English");
@@ -3204,6 +3243,13 @@ public final class ViewsTest {
         settle();
         assertNotNull(photos.get(0).getDrawable());
         assertNull(photos.get(11).getDrawable());
+        // A folded step shows none, however near it is.
+        tap(circle(1));
+        assertEquals("1", folds());
+        assertNull(photos.get(0).getDrawable());
+        tap(circle(1));
+        settle();
+        assertNotNull(photos.get(0).getDrawable());
         assertEquals("from the tablet's own copy", 1, Collections.frequency(picturesAsked, "31"));
     }
 
