@@ -15,7 +15,8 @@ import java.util.function.Function;
  * A step's words with its own photos: beside the words where the room is wide and under them where it is tall, as
  * PhotoGrid has it. Every photo is shown whole, since what a crop would lose may be what the step is about, and several
  * share the room in a grid. There is nothing to tap: a floury hand has the swipes and Next, which work over a photo too.
- * A page with no photo is the words alone, in all the room, as it was before steps had photos.
+ * A page with no photo is the words alone, in all the room, as it was before steps had photos. Without words these are one
+ * step's photos in a list of steps, at the start of their line and no wider than photos of the usual shape need.
  */
 final class StepPhotos extends ViewGroup {
     /** No page shows more photos than this. More would each be too small to tell anything from the stove. */
@@ -40,14 +41,14 @@ final class StepPhotos extends ViewGroup {
     private final int[] asked = new int[MOST];
     private boolean asking;
 
-    /** words is the view with the step's words, which this lays out with the photos. */
+    /** words is the view with the step's words, which this lays out with the photos, or null for the photos alone. */
     StepPhotos(Parts parts, Images images, Function<String, Map<String, String>> headers, View words) {
         super(parts.context());
         this.parts = parts;
         this.images = images;
         this.headers = headers;
         this.words = words;
-        addView(words, new LayoutParams(Parts.MATCH, Parts.MATCH));
+        if (words != null) addView(words, new LayoutParams(Parts.MATCH, Parts.MATCH));
     }
 
     /** Show the photos at these addresses, the first few of them when there are more than a page can show. */
@@ -76,12 +77,13 @@ final class StepPhotos extends ViewGroup {
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int width = MeasureSpec.getSize(widthSpec);
         int height = MeasureSpec.getSize(heightSpec);
-        setMeasuredDimension(width, height);
-        boolean worded = words.getVisibility() != GONE;
-        boolean fromRight = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         int count = photos.size();
+        int width = MeasureSpec.getSize(widthSpec);
+        if (words == null) width = Math.min(width, PhotoGrid.inLine(count, height, parts.px(BETWEEN_DP)));
+        setMeasuredDimension(width, height);
+        boolean worded = worded();
+        boolean fromRight = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         int[] text = {0, 0, width, height};
         int[] room = {0, 0, width, height};
         if (worded && count > 0) {
@@ -119,7 +121,7 @@ final class StepPhotos extends ViewGroup {
     }
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        if (words.getVisibility() != GONE) words.layout(wordsAt[0], wordsAt[1], wordsAt[2], wordsAt[3]);
+        if (worded()) words.layout(wordsAt[0], wordsAt[1], wordsAt[2], wordsAt[3]);
         boolean wants = false;
         for (int i = 0; i < photos.size(); i++) {
             if (at[i] == null) continue;
@@ -131,6 +133,10 @@ final class StepPhotos extends ViewGroup {
             // Not from within the layout: a picture that is here already goes into its view at once, which asks for another.
             post(() -> Parts.guard(this::ask));
         }
+    }
+
+    private boolean worded() {
+        return words != null && words.getVisibility() != GONE;
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -152,7 +158,8 @@ final class StepPhotos extends ViewGroup {
         boolean first = true;
         for (int i = 0; i < photos.size(); i++) {
             if (!missing(i)) continue;
-            if (first) images.newest();
+            // Among other steps' photos these go in the order they were asked for, from the top of the list down.
+            if (first && words != null) images.newest();
             first = false;
             asked[i] = wanted[i];
             ImageView photo = photos.get(i);

@@ -27,6 +27,8 @@ import me.jxl.kiosk.plugins.KsTheme;
 final class Parts {
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    /** The circle a step's number stands in. */
+    static final int NUMBER_DP = 36;
     /** How long a plus or minus must be held before it repeats. Fast taps would trip the Kiosk Mode exit gesture. */
     private static final long REPEAT_AFTER_MS = 450L;
     private static final long REPEAT_EVERY_MS = 180L;
@@ -166,6 +168,61 @@ final class Parts {
         button.setLayoutParams(new LinearLayout.LayoutParams(px(size), px(size)));
         onTap(button, action);
         return button;
+    }
+
+    /**
+     * A circle for a step's number, which grows into a pill for one of three digits. Its colors come with
+     * {@link #stepNumber(TextView, boolean)}.
+     */
+    TextView stepNumber() {
+        TextView circle = text("", 19, 700, "onSurface", 1);
+        circle.setGravity(Gravity.CENTER);
+        circle.setMinWidth(px(NUMBER_DP));
+        circle.setPadding(px(6), 0, px(6), 0);
+        circle.setIncludeFontPadding(false);
+        // KS's typeface can draw wider than Android measures it, as on the pills, so a shadow that shows nothing keeps the
+        // last digit from being cut off at the measured edge.
+        circle.setShadowLayer(circle.getTextSize() / 2, 0, 0, Color.TRANSPARENT);
+        return circle;
+    }
+
+    /**
+     * Teal for the step at hand, found at a glance from across the kitchen, and grey for any other. White on KS's teal is
+     * 4.37:1, enough for large bold digits only, so they are 19 sp at weight 700, as in the filled buttons.
+     */
+    void stepNumber(TextView circle, boolean atHand) {
+        circle.setBackground(round(theme.color(atHand ? "primary" : "surfaceContainerHighest"), 100));
+        circle.setTextColor(theme.color(atHand ? "onPrimary" : "onSurface"));
+    }
+
+    /** A step's own time, which its words do not name, as a chip that starts its timer. */
+    TextView timerChip(StepText.Run timer, Runnable start) {
+        TextView chip = text(timer.text, 16, 600, "onSurface", 1);
+        chip.setBackground(ripple(theme.color("primaryContainer"), 100));
+        chip.setPadding(px(14), px(8), px(14), px(8));
+        chip.setMinHeight(px(40));
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        before(chip, "mdi:timer-outline", "onSurface", 6);
+        onTap(chip, start);
+        return chip;
+    }
+
+    /** A line for the note that the amounts in the words are for other servings than the cook chose, which is worth seeing from the stove. */
+    TextView fixedNote() {
+        TextView note = text("", 16, 400, "onSurfaceVariant", 2);
+        note.setGravity(Gravity.CENTER_VERTICAL);
+        before(note, "mdi:information-outline", "onSurfaceVariant", 8);
+        note.setVisibility(View.GONE);
+        return note;
+    }
+
+    /** Puts a small icon before a text. */
+    private void before(TextView text, String name, String role, int gapDp) {
+        Drawable icon = icon(name, role);
+        if (icon == null) return;
+        icon.setBounds(0, 0, px(20), px(20));
+        text.setCompoundDrawablesRelative(icon, null, null, null);
+        text.setCompoundDrawablePadding(px(gapDp));
     }
 
     /**

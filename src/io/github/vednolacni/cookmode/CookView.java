@@ -47,6 +47,8 @@ final class CookView extends FrameLayout {
     private Strings shownStrings;
     /** Whether the pages were built for a first page with the meal plan. Its coming or going builds them anew, as a language does. */
     private boolean shownPlan;
+    /** Whether the page with the steps was built for them all at once. Changing that setting while cooking changes the page. */
+    private boolean shownAll;
     private long shownVersion = -1;
     private int width;
     private int height;
@@ -223,10 +225,12 @@ final class CookView extends FrameLayout {
             questionText.setText(current.confirm);
             questionYes.setText(current.confirmLabel);
         }
-        if (screen == null || current.page != shownPage) {
+        boolean all = current.steps != null;
+        if (screen == null || current.page != shownPage || all != shownAll) {
             leaveScreen();
             screen = screen(current);
             shownPage = current.page;
+            shownAll = all;
             shownVersion = -1;
             holder.removeAllViews();
             holder.addView(screen.view(), new LayoutParams(Parts.MATCH, Parts.MATCH));
@@ -244,6 +248,7 @@ final class CookView extends FrameLayout {
             case RECIPE:
                 return new RecipeScreen(parts, actions, images, current.strings, wide, height);
             case STEP:
+                if (current.steps != null) return new MethodScreen(parts, actions, images, current.strings, current.showsPlan, wide, width, height, ingredientsOpen, timerViews::openSheet, this::underFingerChanged);
                 return new StepScreen(parts, actions, images, current.strings, current.showsPlan, wide, height, ingredientsOpen, timerViews::openSheet, timerViews.strip());
             case FINISH:
                 return new FinishScreen(parts, actions, images, current.strings, current.showsPlan, height);
@@ -256,6 +261,7 @@ final class CookView extends FrameLayout {
     /** The page is going away. What belongs to the cooking outlives it. */
     private void leaveScreen() {
         if (screen instanceof StepScreen) ingredientsOpen = ((StepScreen) screen).panelOpen();
+        if (screen instanceof MethodScreen) ingredientsOpen = ((MethodScreen) screen).panelOpen();
         if (screen instanceof HomeScreen) ((HomeScreen) screen).leave();
         screen = null;
     }

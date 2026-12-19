@@ -35,7 +35,7 @@ final class ChipSpan extends ReplacementSpan {
         this.tap = tap;
     }
 
-    /** The chip at this touch in the view, or null. margin widens each chip for a thick finger. */
+    /** The chip at this touch in the view, or the nearest one within margin of it, for a thick finger. Null when there is none. */
     static ChipSpan at(TextView view, float touchX, float touchY, float margin) {
         Layout layout = view.getLayout();
         CharSequence shown = view.getText();
@@ -43,14 +43,24 @@ final class ChipSpan extends ReplacementSpan {
         Spanned text = (Spanned) shown;
         float x = touchX - view.getTotalPaddingLeft() + view.getScrollX();
         float y = touchY - view.getTotalPaddingTop() + view.getScrollY();
+        ChipSpan nearest = null;
+        float least = Float.MAX_VALUE;
         for (ChipSpan chip : text.getSpans(0, text.length(), ChipSpan.class)) {
             int start = text.getSpanStart(chip);
             int line = layout.getLineForOffset(start);
             float left = layout.getPrimaryHorizontal(start);
-            float right = left + chip.width(view.getPaint(), text, start, text.getSpanEnd(chip));
-            if (x >= left - margin && x <= right + margin && y >= layout.getLineTop(line) && y <= layout.getLineBottom(line)) return chip;
+            float beside = outside(x, left, left + chip.width(view.getPaint(), text, start, text.getSpanEnd(chip)));
+            float above = outside(y, layout.getLineTop(line), layout.getLineBottom(line));
+            if (beside > margin || above > margin || beside + above >= least) continue;
+            least = beside + above;
+            nearest = chip;
         }
-        return null;
+        return nearest;
+    }
+
+    /** How far a point is from a stretch, or 0 on it. */
+    private static float outside(float at, float from, float to) {
+        return Math.max(0, Math.max(from - at, at - to));
     }
 
     /** The widest chip in this text at this paint. A chip does not wrap, so a line narrower than this cuts it off. */

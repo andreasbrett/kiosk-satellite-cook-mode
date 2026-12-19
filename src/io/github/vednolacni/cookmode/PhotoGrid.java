@@ -13,6 +13,11 @@ final class PhotoGrid {
         return Math.max(0, Math.min(width, height * 4 / 3));
     }
 
+    /** How wide a line of this many photos of the usual shape is at this height. */
+    static int inLine(int count, int height, int gap) {
+        return Math.max(0, count * (height * 4 / 3) + (count - 1) * gap);
+    }
+
     /** The width the photos take of a room they share with the words beside them: five parts in eleven. */
     static int besideWidth(int width, int gap) {
         return Math.max(0, (width - gap) * 5 / 11);
