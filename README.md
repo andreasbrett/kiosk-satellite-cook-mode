@@ -76,7 +76,7 @@ Also built in:
 - 📖 **The cook log.** A finished meal can go to Tandoor's cook log, or make today the last made day in Mealie.
 - 💾 **It remembers** the step and the timers, over a closed panel and over a restart.
 - 💡 **The screen stays on** while you cook, and rests once you have left.
-- 🌍 **English, Slovenian and French**, and the times in German recipes too. [Add your language](CONTRIBUTING.md#adding-a-language).
+- 🌍 **English, Slovenian, French and German**, and the times in German recipes too. [Add your language](CONTRIBUTING.md#adding-a-language).
 
 <details>
 <summary><b>Every feature in detail</b></summary>
