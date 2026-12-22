@@ -186,9 +186,9 @@ final class Strings {
     private static final String[] GERMAN_WORDS = {
         "Heute", "Morgen", "Essensplan", "Für heute ist nichts geplant.", "Rezepte", "Rezepte suchen", "{recent}", "Alle",
         "Mehr laden", "Keine Rezepte gefunden.", "Erneut versuchen", "Lege die Serveradresse und den API-{key} in den Plugin-Einstellungen fest.",
-        "Zutaten", "{prep}", "Warte", "Kochen starten", "Mit Schritt %d fortfahren", "In {in app} öffnen",
+        "Zutaten", "{prep}", "Warte", "Kochen starten", "Mit Schritt %d fortfahren", "In {app} öffnen",
         "Dieses Rezept hat keine Schritte.", "Zurück", "Schließen", "Fertig gegen %s", "Nächster Schritt", "Fertigstellen", "Lesen", "Für diesen Schritt",
-        "Guten Appetit!", "{in app} als gekocht markieren", "{in app} als gekocht markiert.", "Zurück zum Essensplan", "Kochen beenden",
+        "Guten Appetit!", "In {app} als gekocht markieren", "In {app} als gekocht markiert.", "Zurück zum Essensplan", "Kochen beenden",
         "Timer", "Neuer Timer", "Timer", "Stoppen", "Pausieren", "Fortsetzen", "Pausiert", "Abbrechen", "Es können maximal 6 Timer gleichzeitig laufen.", "Zeit abgelaufen", "Kochen",
         "{app} hat den API-{key} abgelehnt. {new key}",
         "{app} hat diese Adresse abgelehnt. Verwende die Adresse, unter der du die App im Browser öffnest.",
@@ -296,7 +296,7 @@ final class Strings {
         words.put("{app}", app.title);
         words.put("{in app}", "in " + app.title);
         words.put("{app's}", "von " + app.title);
-        words.put("{key}", norish ? "API-Schlüssel" : "Token");
+        words.put("{key}", norish ? "Schlüssel" : "Token");
         words.put("{key's}", norish ? "des API-Schlüssels" : "des Tokens");
         words.put("{new key}", norish ? "Erstelle unter Einstellungen > Benutzer > API-Schlüssel einen neuen."
             : mealie ? "Erstelle unter deinem Profil > API-Tokens einen neuen."
