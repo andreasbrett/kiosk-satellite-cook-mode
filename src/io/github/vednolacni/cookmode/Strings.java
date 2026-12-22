@@ -305,7 +305,7 @@ final class Strings {
         words.put("{recent}", norish ? "Neueste" : mealie ? "Zuletzt gekocht" : "Zuletzt geöffnet");
         // Norish and Mealie keep prep and cook apart, and both are the work.
         words.put("{prep}", norish || mealie ? "Vorbereitung und Kochen" : "Vorbereitung");
-        String[] filled = filled(ENGLISH_WORDS, words);
+        String[] filled = filled(GERMAN_WORDS, words);
         return new Strings(Locale.GERMAN, Language.GERMAN, "EEEE, d. MMMM", "EEE, d. MMM", filled, slots(app, filled));
     }
 
