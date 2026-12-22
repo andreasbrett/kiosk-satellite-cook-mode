@@ -291,27 +291,6 @@ final class Strings {
         boolean norish = app == Settings.App.NORISH;
         boolean mealie = app == Settings.App.MEALIE;
         Map<String, String> words = new LinkedHashMap<>();
-        words.put("{read only}", mealie ? "Mealie does not let the token's user change this recipe, so it cannot record the meal."
-            : "The API {key} can only read, so {app} cannot record this.");
-        words.put("{app}", app.title);
-        words.put("{in app}", "in " + app.title);
-        words.put("{app's}", app.title + "'s");
-        words.put("{key}", norish ? "key" : "token");
-        words.put("{key's}", norish ? "key's" : "token's");
-        words.put("{new key}", norish ? "Create a new one under Settings > User > API keys." : mealie ? "Create a new one under your profile > API Tokens."
-            : "Create a new one under Settings > API.");
-        // Mealie's recent is what was cooked last, which it records for each household.
-        words.put("{recent}", norish ? "Newest" : mealie ? "Recently made" : "Recently opened");
-        // Norish and Mealie keep prep and cook apart, and both are the work.
-        words.put("{prep}", norish || mealie ? "Prep and cook" : "Prep");
-        String[] filled = filled(ENGLISH_WORDS, words);
-        return new Strings(Locale.ENGLISH, Language.ENGLISH, "EEEE, MMMM d", "EEEE, MMM d", filled, slots(app, filled));
-    }
-
-    private static Strings german(Settings.App app) {
-        boolean norish = app == Settings.App.NORISH;
-        boolean mealie = app == Settings.App.MEALIE;
-        Map<String, String> words = new LinkedHashMap<>();
         words.put("{read only}", mealie ? "Mealie erlaubt es dem Benutzer dieses Tokens nicht, das Rezept zu ändern. Daher kann die Mahlzeit nicht als gekocht markiert werden."
             : "Der API-{key} verfügt nur über Leserechte. Daher kann {app} diesen Vorgang nicht aufzeichnen.");
         words.put("{app}", app.title);
