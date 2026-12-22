@@ -25,7 +25,7 @@ Issues, pull requests, code, comments and commit messages are in English, so tha
 
 - the version of Cook Mode and of Kiosk Satellite,
 - the tablet and its Android version,
-- the recipe app and its version: Tandoor, Norish or Mealie,
+- the recipe app and its version: Tandoor, Norish, Mealie or AnyList,
 - what you did, what you expected and what came instead, with a banner's words as they are and a screenshot or a photo for anything about how a page looks,
 - for a step, an amount or a timer that reads wrong, the step's text as the recipe has it. Tests are written from such texts.
 
@@ -84,7 +84,7 @@ The tests in `tests/` are plain Java with `assert` and no framework. Each suite 
 | A language: plurals, units, the keypad, the words | `LanguageTest` |
 | Requests: headers, limits and redirects | `HttpTest` |
 | Timers | `TimersTest` |
-| What a recipe app sends and how it is read | `TandoorTest`, `NorishTest`, `MealieTest`, each against a stand-in server on `127.0.0.1` |
+| What a recipe app sends and how it is read | `TandoorTest`, `NorishTest`, `MealieTest`, `AnyListTest`, each against a stand-in server on `127.0.0.1` |
 | What the plugin does: pages, commands, the saved session | `CookTest` |
 | Settings, commands and triggers | `ManifestTest` |
 | How a page looks and answers a finger | `ViewsTest` in `tests-views/` |
@@ -109,7 +109,7 @@ Cook Mode is under [Apache-2.0](LICENSE), and so is what is sent to it: by openi
 
 Send only what is yours to give.
 
-- **No code from the recipe apps.** Tandoor, Norish and Mealie are under AGPL-based licences, which Apache-2.0 code cannot take from. How their APIs answer may be learned from their docs, from a running server and, where both are silent, from reading their source. Nothing is copied from it: no code, no texts and no translations.
+- **No code from the recipe apps.** Tandoor, Norish and Mealie are under AGPL-based licences, which Apache-2.0 code cannot take from. How their APIs answer may be learned from their docs, from a running server and, where both are silent, from reading their source. Nothing is copied from it: no code, no texts and no translations. AnyList is closed and publishes no API, so the same holds for it and for the community clients that have written its protocol down: what they say about the wire may be learned, and nothing of theirs is copied. A test never holds a real account's data.
 - **Pictures** are your own, or under CC0 or in the public domain, with their source named as in [SOURCES.md](tests-views/src/test/resources/food/SOURCES.md). No photos from recipe sites or from anyone's recipe collection.
 - **Nothing secret and nothing private.** No real token, key, server address or household recipe in code, tests, screenshots or issues. Tests use invented recipes.
 

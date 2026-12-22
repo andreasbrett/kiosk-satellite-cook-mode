@@ -7,7 +7,7 @@
   "minAndroidSdk": 26,
   "minAppVersion": "2026.12.29",
   "entryClass": "io.github.vednolacni.cookmode.CookModePlugin",
-  "description": "A real cook mode for the kitchen tablet. Connects straight to your Tandoor, Norish or Mealie server: today's meal one tap away, every recipe to browse and search, pictures, one big step at a time, servings that rescale, timers from the recipe's own words, read-aloud, and a screen that stays on while you cook. Its cards put the meal plan, the recipe being cooked and the timers on a native dashboard. No Home Assistant integration needed.",
+  "description": "A real cook mode for the kitchen tablet. Connects straight to your Tandoor, Norish or Mealie server, or an AnyList account: today's meal one tap away, every recipe to browse and search, pictures, one big step at a time, servings that rescale, timers from the recipe's own words, read-aloud, and a screen that stays on while you cook. Its cards put the meal plan, the recipe being cooked and the timers on a native dashboard. No Home Assistant integration needed.",
   "author": "vednolacni",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -30,10 +30,35 @@
       "options": [
         "Tandoor",
         "Norish",
-        "Mealie"
+        "Mealie",
+        "AnyList"
       ],
       "group": "Recipe server",
       "description": "Tandoor: create the token under Settings > API with the scope \"read write\". Norish: create the key under Settings > User > API keys, one for each tablet, since it allows a key 500 requests an hour. Mealie: create the token under your profile > API Tokens. A Norish key or Mealie token can also change recipes, so a household member of its own for the tablets is safest."
+    },
+    {
+      "key": "accountEmail",
+      "type": "string",
+      "title": "AnyList account email",
+      "default": "",
+      "group": "Recipe server",
+      "visibleWhen": {
+        "key": "recipeApp",
+        "equals": "AnyList"
+      },
+      "description": "The email you sign in to AnyList with. AnyList publishes no API for this, so the plugin uses the one its own apps use, and it may stop working when AnyList changes it."
+    },
+    {
+      "key": "anyListPassword",
+      "type": "secret",
+      "title": "AnyList account password",
+      "default": "",
+      "group": "Recipe server",
+      "visibleWhen": {
+        "key": "recipeApp",
+        "equals": "AnyList"
+      },
+      "description": "The password of the account above. It goes only to AnyList, over https, and a plugin secret is not copied by a configuration export, so a replaced tablet needs it again. A Fleet Management profile with Plugin secrets copies it to every tablet. An account of its own for the kitchen is safest."
     },
     {
       "key": "serverUrl",
@@ -41,6 +66,10 @@
       "title": "Server address",
       "default": "",
       "group": "Recipe server",
+      "visibleWhen": {
+        "key": "recipeApp",
+        "notEquals": "AnyList"
+      },
       "description": "The address you open the recipe app with in a browser, such as http://192.168.1.20:8080. A Norish under a base path keeps it, such as https://home.example/norish. Mealie runs only at the root of an address, so a path after it is left out."
     },
     {
@@ -49,6 +78,10 @@
       "title": "API token or key",
       "default": "",
       "group": "Recipe server",
+      "visibleWhen": {
+        "key": "recipeApp",
+        "notEquals": "AnyList"
+      },
       "description": "Copy it right after creating it: Tandoor shows it only briefly, Norish and Mealie only once. It goes only to the address above. A Fleet Management profile with Plugin secrets copies it to every tablet, so with Norish, which allows a key 500 requests an hour, keep Cook Mode out of such a profile. A configuration export does not hold it, so a replaced tablet needs it again."
     },
     {
@@ -135,7 +168,7 @@
         "key": "recipeApp",
         "notEquals": "Norish"
       },
-      "description": "After the last step, add it to Tandoor's cook log, or make today the recipe's last made day in Mealie, which also reaches the household's Mealie notifiers. Never also keeps opened recipes out of Tandoor's recently viewed list."
+      "description": "After the last step, add it to Tandoor's cook log, or make today the recipe's last made day in Mealie, which also reaches the household's Mealie notifiers. Never also keeps opened recipes out of Tandoor's recently viewed list. AnyList has no cook log, so it ignores this."
     },
     {
       "key": "language",

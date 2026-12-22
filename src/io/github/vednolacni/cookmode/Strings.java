@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Everything the views say, in English, Slovenian or French, with Slovenian's four plural forms, for Tandoor, Norish or Mealie. */
+/** Everything the views say, in English, Slovenian or French, with Slovenian's four plural forms, for Tandoor, Norish, Mealie or AnyList. */
 final class Strings {
     final Locale locale;
     final Language language;
@@ -108,12 +108,12 @@ final class Strings {
     /** Words in braces name the app, its key and its recent list. They are filled in for each app. */
     private static final String[] ENGLISH_WORDS = {
         "Today", "Tomorrow", "Meal plan", "Nothing planned for today.", "Recipes", "Search recipes", "{recent}", "All",
-        "Load more", "No recipes found.", "Try again", "Set the server address and the API {key} in the plugin settings.",
+        "Load more", "No recipes found.", "Try again", "{setup}",
         "Ingredients", "{prep}", "Waiting", "Start cooking", "Continue at step %d", "Open {in app}",
         "This recipe has no steps.", "Back", "Close", "Ready around %s", "Next step", "Finish", "Read", "For this step",
         "Enjoy your meal!", "Record {in app} as cooked", "Recorded {in app}.", "Back to the meal plan", "End cooking",
         "Timers", "New timer", "Timer", "Stop", "Pause", "Resume", "Paused", "Cancel", "At most 6 timers can run.", "Time is up", "Cooking",
-        "{app} refused the API {key}. {new key}",
+        "{refused}",
         "{app} refused this address. Use the address you open it with in a browser.",
         "The recipe server cannot be reached.", "The recipe server had a problem.", "This recipe is no longer available.", "Step", "Loading…",
         "Overnight", "Amounts in the text are for %s.", "%s is at step %d. Switch recipes?", "Switch", "%s is at step %d. End cooking?",
@@ -132,12 +132,12 @@ final class Strings {
 
     private static final String[] SLOVENIAN_WORDS = {
         "Danes", "Jutri", "Jedilnik", "Za danes ni načrtovanih obrokov.", "Recepti", "Išči recepte", "{recent}", "Vsi",
-        "Naloži več", "Ni receptov.", "Poskusi znova", "V nastavitvah vtičnika vpiši naslov strežnika in API {key}.",
+        "Naloži več", "Ni receptov.", "Poskusi znova", "{setup}",
         "Sestavine", "{prep}", "Čakanje", "Začni kuhati", "Nadaljuj pri koraku %d", "Odpri {in app}",
         "Ta recept nima korakov.", "Nazaj", "Zapri", "Pripravljeno okoli %s", "Naslednji korak", "Končaj", "Preberi", "Za ta korak",
         "Dober tek!", "Zabeleži {in app} kot skuhano", "Zabeleženo {in app}.", "Nazaj na jedilnik", "Končaj kuhanje",
         "Časovniki", "Nov časovnik", "Časovnik", "Ustavi", "Premor", "Nadaljuj", "Na pavzi", "Prekliči", "Teče lahko največ 6 časovnikov.", "Čas je potekel", "Kuhanje",
-        "{app} je zavrnil API {key}. {new key}",
+        "{refused}",
         "{app} je zavrnil ta naslov. Uporabi naslov, s katerim ga odpreš v brskalniku.",
         "Strežnik z recepti ni dosegljiv.", "Strežnik z recepti ima težavo.", "Ta recept ni več na voljo.", "Korak", "Nalagam …",
         "Čez noč", "Količine v besedilu veljajo za %s.", "Recept »%s« je pri koraku %d. Zamenjam recept?", "Zamenjaj", "Recept »%s« je pri koraku %d. Končam kuhanje?",
@@ -161,12 +161,12 @@ final class Strings {
      */
     private static final String[] FRENCH_WORDS = {
         "Aujourd’hui", "Demain", "Planning des repas", "Rien de prévu aujourd’hui.", "Recettes", "Chercher une recette", "{recent}", "Toutes",
-        "Afficher plus", "Aucune recette trouvée.", "Réessayer", "Saisissez l’adresse du serveur et {the key} dans les réglages du plugin.",
+        "Afficher plus", "Aucune recette trouvée.", "Réessayer", "{setup}",
         "Ingrédients", "{prep}", "Attente", "Commencer à cuisiner", "Reprendre à l’étape %d", "Ouvrir {in app}",
         "Cette recette n’a pas d’étapes.", "Retour", "Fermer", "Prêt vers %s", "Étape suivante", "Terminer", "Lire", "Pour cette étape",
         "Bon appétit !", "Noter comme cuisinée {in app}", "Enregistré {in app}.", "Retour au planning", "Terminer la recette",
         "Minuteurs", "Nouveau minuteur", "Minuteur", "Arrêter", "Pause", "Reprendre", "En pause", "Annuler", "Six minuteurs au plus peuvent tourner en même temps.", "Le temps est écoulé", "En cuisine",
-        "{app} a refusé {the key}. {new key}",
+        "{refused}",
         "{app} a refusé cette adresse. Utilisez celle avec laquelle vous l’ouvrez dans un navigateur.",
         "Le serveur de recettes est injoignable.", "Le serveur de recettes a rencontré un problème.", "Cette recette n’est plus disponible.", "Étape", "Chargement…",
         "Pendant la nuit", "Les quantités indiquées dans le texte valent pour %s.", "« %s » en est à l’étape %d. Changer de recette ?", "Changer", "« %s » en est à l’étape %d. Terminer la recette ?",
@@ -192,26 +192,33 @@ final class Strings {
     private static final Strings SLOVENIAN_MEALIE = slovenian(Settings.App.MEALIE);
     private static final Strings FRENCH_NORISH = french(Settings.App.NORISH);
     private static final Strings FRENCH_MEALIE = french(Settings.App.MEALIE);
+    private static final Strings ENGLISH_ANYLIST = english(Settings.App.ANYLIST);
+    private static final Strings SLOVENIAN_ANYLIST = slovenian(Settings.App.ANYLIST);
+    private static final Strings FRENCH_ANYLIST = french(Settings.App.ANYLIST);
 
     private static Strings english(Settings.App app) {
         boolean norish = app == Settings.App.NORISH;
         boolean mealie = app == Settings.App.MEALIE;
+        boolean anylist = app == Settings.App.ANYLIST;
         Map<String, String> words = new LinkedHashMap<>();
-        // First, since it holds words filled in after it. Mealie's tokens have no scopes, so its refusal is about what
-        // the token's user may change.
+        // First, since they hold words filled in after them. AnyList has no address and no token, but an email and a password.
+        words.put("{setup}", anylist ? "Set the AnyList email and password in the plugin settings." : "Set the server address and the API {key} in the plugin settings.");
+        words.put("{refused}", anylist ? "{app} refused the email or password. Check both under Recipe server in the plugin settings." : "{app} refused the API {key}. {new key}");
+        // Mealie's tokens have no scopes, so its refusal is about what the token's user may change.
         words.put("{read only}", mealie ? "Mealie does not let the token's user change this recipe, so it cannot record the meal."
             : "The API {key} can only read, so {app} cannot record this.");
         words.put("{app}", app.title);
         words.put("{in app}", "in " + app.title);
         words.put("{app's}", app.title + "'s");
+        // AnyList has a password, but the texts these words fill in are not shown with it.
         words.put("{key}", norish ? "key" : "token");
         words.put("{key's}", norish ? "key's" : "token's");
         words.put("{new key}", norish ? "Create a new one under Settings > User > API keys." : mealie ? "Create a new one under your profile > API Tokens."
             : "Create a new one under Settings > API.");
         // Mealie's recent is what was cooked last, which it records for each household.
-        words.put("{recent}", norish ? "Newest" : mealie ? "Recently made" : "Recently opened");
+        words.put("{recent}", norish || anylist ? "Newest" : mealie ? "Recently made" : "Recently opened");
         // Norish and Mealie keep prep and cook apart, and both are the work.
-        words.put("{prep}", norish || mealie ? "Prep and cook" : "Prep");
+        words.put("{prep}", norish || mealie || anylist ? "Prep and cook" : "Prep");
         String[] filled = filled(ENGLISH_WORDS, words);
         return new Strings(Locale.ENGLISH, Language.ENGLISH, "EEEE, MMMM d", "EEEE, MMM d", filled, slots(app, filled));
     }
@@ -219,20 +226,23 @@ final class Strings {
     private static Strings slovenian(Settings.App app) {
         boolean norish = app == Settings.App.NORISH;
         boolean mealie = app == Settings.App.MEALIE;
+        boolean anylist = app == Settings.App.ANYLIST;
         Map<String, String> words = new LinkedHashMap<>();
+        words.put("{setup}", anylist ? "V nastavitvah vtičnika vpiši e-naslov in geslo za AnyList." : "V nastavitvah vtičnika vpiši naslov strežnika in API {key}.");
+        words.put("{refused}", anylist ? "{app} je zavrnil e-naslov ali geslo. Preveri oba v nastavitvah vtičnika, pod Recipe server." : "{app} je zavrnil API {key}. {new key}");
         words.put("{read only}", mealie ? "Mealie uporabniku tega žetona ne dovoli spreminjati recepta, zato obroka ne more zabeležiti."
             : "API {key} je samo za branje, zato {app} tega ne more zabeležiti.");
         words.put("{app}", app.title);
-        words.put("{in app}", norish ? "v Norishu" : mealie ? "v Mealieju" : "v Tandoorju");
-        words.put("{app's}", norish ? "Norishevega" : mealie ? "Mealiejevega" : "Tandoorjevega");
+        words.put("{in app}", norish ? "v Norishu" : mealie ? "v Mealieju" : anylist ? "v AnyListu" : "v Tandoorju");
+        words.put("{app's}", norish ? "Norishevega" : mealie ? "Mealiejevega" : anylist ? "AnyListovega" : "Tandoorjevega");
         words.put("{key}", norish ? "ključ" : "žeton");
         words.put("{key's}", norish ? "ključa" : "žetona");
         // Norish does not speak Slovenian, so its menu keeps its English names, and so does Mealie's here, since its
         // Slovenian may name them otherwise from one version to the next.
         words.put("{new key}", norish ? "Ustvari novega v Norishu pod Settings > User > API keys." : mealie ? "Ustvari novega v Mealieju pod svojim profilom > API Tokens."
             : "Ustvari novega v Nastavitvah > API.");
-        words.put("{recent}", norish ? "Najnovejši" : mealie ? "Nedavno skuhano" : "Nazadnje odprti");
-        words.put("{prep}", norish || mealie ? "Priprava in kuhanje" : "Priprava");
+        words.put("{recent}", norish || anylist ? "Najnovejši" : mealie ? "Nedavno skuhano" : "Nazadnje odprti");
+        words.put("{prep}", norish || mealie || anylist ? "Priprava in kuhanje" : "Priprava");
         String[] filled = filled(SLOVENIAN_WORDS, words);
         return new Strings(new Locale("sl"), Language.SLOVENIAN, "EEEE, d. MMMM", "EEEE, d. M.", filled, slots(app, filled));
     }
@@ -240,7 +250,10 @@ final class Strings {
     private static Strings french(Settings.App app) {
         boolean norish = app == Settings.App.NORISH;
         boolean mealie = app == Settings.App.MEALIE;
+        boolean anylist = app == Settings.App.ANYLIST;
         Map<String, String> words = new LinkedHashMap<>();
+        words.put("{setup}", anylist ? "Saisissez l’adresse e-mail et le mot de passe d’AnyList dans les réglages du plugin." : "Saisissez l’adresse du serveur et {the key} dans les réglages du plugin.");
+        words.put("{refused}", anylist ? "{app} a refusé l’adresse e-mail ou le mot de passe. Vérifiez-les dans les réglages du plugin, sous Recipe server." : "{app} a refusé {the key}. {new key}");
         words.put("{read only}", mealie ? "Mealie ne permet pas à l’utilisateur de ce jeton de modifier cette recette, Mealie ne peut donc pas enregistrer le repas."
             : norish ? "La clé d’API est en lecture seule, Norish ne peut donc pas enregistrer cela." : "Le jeton d’API est en lecture seule, Tandoor ne peut donc pas enregistrer cela.");
         words.put("{app}", app.title);
@@ -254,8 +267,8 @@ final class Strings {
         words.put("{new key}", norish ? "Créez-en une nouvelle sous Settings > User > API keys." : mealie ? "Créez-en un nouveau sous votre profil > API Tokens."
             : "Créez-en un nouveau sous Paramètres > API.");
         // Mealie's recent is what was cooked last, which it records for each household.
-        words.put("{recent}", norish ? "Les plus récentes" : mealie ? "Cuisinées récemment" : "Ouvertes récemment");
-        words.put("{prep}", norish || mealie ? "Préparation et cuisson" : "Préparation");
+        words.put("{recent}", norish || anylist ? "Les plus récentes" : mealie ? "Cuisinées récemment" : "Ouvertes récemment");
+        words.put("{prep}", norish || mealie || anylist ? "Préparation et cuisson" : "Préparation");
         String[] filled = filled(FRENCH_WORDS, words);
         return new Strings(Locale.FRENCH, Language.FRENCH, "EEEE d MMMM", "EEEE d MMM", filled, slots(app, filled));
     }
@@ -365,12 +378,21 @@ final class Strings {
         noTimers = words[i++];
     }
 
+    private static Strings pick(Settings.App app, Strings tandoor, Strings norish, Strings mealie, Strings anylist) {
+        switch (app) {
+            case NORISH: return norish;
+            case MEALIE: return mealie;
+            case ANYLIST: return anylist;
+            default: return tandoor;
+        }
+    }
+
     /** The Language setting's choice, for the recipe app. Auto follows the device. */
     static Strings of(String language, Settings.App app) {
         switch (Language.of(language, Locale.getDefault().getLanguage())) {
-            case SLOVENIAN: return app == Settings.App.NORISH ? SLOVENIAN_NORISH : app == Settings.App.MEALIE ? SLOVENIAN_MEALIE : SLOVENIAN;
-            case FRENCH: return app == Settings.App.NORISH ? FRENCH_NORISH : app == Settings.App.MEALIE ? FRENCH_MEALIE : FRENCH;
-            default: return app == Settings.App.NORISH ? ENGLISH_NORISH : app == Settings.App.MEALIE ? ENGLISH_MEALIE : ENGLISH;
+            case SLOVENIAN: return pick(app, SLOVENIAN, SLOVENIAN_NORISH, SLOVENIAN_MEALIE, SLOVENIAN_ANYLIST);
+            case FRENCH: return pick(app, FRENCH, FRENCH_NORISH, FRENCH_MEALIE, FRENCH_ANYLIST);
+            default: return pick(app, ENGLISH, ENGLISH_NORISH, ENGLISH_MEALIE, ENGLISH_ANYLIST);
         }
     }
 

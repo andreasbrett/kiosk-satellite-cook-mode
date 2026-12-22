@@ -38,6 +38,7 @@ body:
         - Tandoor
         - Norish
         - Mealie
+        - AnyList
         - Not connected yet
     validations:
       required: true
