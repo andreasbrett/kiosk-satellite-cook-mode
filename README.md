@@ -341,7 +341,7 @@ The **Install in Kiosk Satellite** button does the same in your kiosk's remote a
 
 **Updates:** Kiosk Satellite looks for a new release every 12 hours and then shows **New version** on Cook Mode's row in the Plugin Manager. The check for updates button there looks at once. Nothing installs until you have read what is new and chosen **Trust and update**, and your settings stay. A Cook Mode installed from a ZIP is not checked for updates, until you install it from GitHub as above. A ZIP cannot replace one installed from GitHub: uninstall that first, which also removes its settings.
 
-**An older Kiosk Satellite:** 2026.12.29 is needed since the view for Compass came, and 2026.12.22 since the cards for native dashboards. From 2026.10.40 on, Kiosk Satellite shows the requirement before it installs or updates, and keeps running the version of Cook Mode it has. Older releases do not check it, so update Kiosk Satellite first.
+**An older Kiosk Satellite:** 2026.12.29 is needed since the view for Compass came, and 2026.12.22 since the cards for native dashboards. An older one refuses the update and keeps running the Cook Mode it has. It may only say **Unsupported plugin capability**, in its own language, and not which version it needs. Update Kiosk Satellite first, then Cook Mode.
 
 </details>
 

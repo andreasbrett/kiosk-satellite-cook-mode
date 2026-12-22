@@ -22,14 +22,14 @@ body:
     id: version
     attributes:
       label: Cook Mode version
-      placeholder: 0.6.0
+      placeholder: 0.7.0
     validations:
       required: true
   - type: input
     id: kiosk
     attributes:
       label: Kiosk Satellite version
-      placeholder: 2026.12.22
+      placeholder: 2026.12.29
   - type: dropdown
     id: app
     attributes:
