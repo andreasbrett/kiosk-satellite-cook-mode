@@ -45,6 +45,33 @@ public final class CookTest {
         /** The kiosk views KS took, and whether it takes any, which a release before 2026.12.29 does not. */
         final Map<String, PluginViewFactory> views = new HashMap<>();
         boolean viewsOn = !olderKiosk;
+        /** Whether KS says the kiosk view has a place in Compass that this user may go to. Null as before 2026.12.30, which does not say. */
+        Boolean inCompass = false;
+        /** Why KS does not bring the kiosk view, or null when it does. */
+        String viewRefused;
+        /** KS's answers about the view wait until answer(), as on a kiosk, where each comes a moment later. */
+        boolean slow;
+        final List<Runnable> answers = new ArrayList<>();
+        void answer() {
+            List<Runnable> now = new ArrayList<>(answers);
+            answers.clear();
+            for (Runnable each : now) each.run();
+        }
+        private void answered(Runnable answer) {
+            if (slow) answers.add(answer);
+            else answer.run();
+        }
+        /** Every plugin's views, as KS lists them. */
+        private List<Object> pluginViews() {
+            Map<String, Object> other = new HashMap<>();
+            other.put("id", "hello-world/cook");
+            other.put("inCompass", inCompass == null ? null : !inCompass);
+            Map<String, Object> own = new HashMap<>();
+            own.put("id", "cook-mode/cook");
+            own.put("available", true);
+            if (inCompass != null) own.put("inCompass", inCompass);
+            return Arrays.<Object>asList(other, own);
+        }
         public void executeCommand(String command, Map<String, Object> arguments, CommandCallback callback) {
             assert arguments.size() <= 2 && callback != null;
             if (refuse) throw new IllegalStateException("At most 8 KS commands may be pending");
@@ -57,6 +84,12 @@ public final class CookTest {
                 } else {
                     callback.onResult(true, Collections.singletonMap("name", deviceName), null);
                 }
+            } else if ("getPluginViews".equals(command)) {
+                assert viewsOn && arguments.isEmpty();
+                answered(() -> callback.onResult(true, pluginViews(), null));
+            } else if ("openPluginView".equals(command)) {
+                assert arguments.equals(Collections.singletonMap("id", "cook-mode/cook")) : arguments;
+                answered(() -> callback.onResult(viewRefused == null, null, viewRefused));
             }
         }
         public void updateSettings(Map<String, Object> values) { saved.putAll(values); }
@@ -337,6 +370,9 @@ public final class CookTest {
         kioskView();
         kioskViewHeader();
         olderKioskView();
+        opensInCompass();
+        opensTheWindow();
+        closedOnItsWay();
         cookingFlow();
         timers();
         screen();
@@ -1101,8 +1137,9 @@ public final class CookTest {
         assert ui.viewCloses == 2 && "Closed".equals(host.entities.get("view")) && host.overlays.containsKey(Cook.DOCK);
         assert ui.model.page == Model.Page.STEP : "Closing keeps the place";
 
-        // End cooking keeps the view where the cook put it, on its first page.
+        // End cooking keeps the view where the cook put it, on its first page. The dock goes as soon as the view is back.
         ui.actions.viewShown(Collections.<String>emptyList());
+        assert host.overlays.isEmpty() : host.overlays;
         cook.endCooking();
         assert "Open".equals(host.entities.get("view")) && ui.model.page == Model.Page.HOME && ui.viewCloses == 2;
 
@@ -1203,6 +1240,316 @@ public final class CookTest {
         net.runAll();
         cook.startCooking();
         assert ui.headers == 0 && ui.model.page == Model.Page.STEP;
+    }
+
+    /** The view comes up, as KS brings it: with no arguments, since the panel follows a link on its own. */
+    static void viewComes() {
+        ui.actions.viewShown(Collections.<String>emptyList());
+    }
+
+    static int recipeLists() {
+        int count = 0;
+        for (String call : source.calls) if (call.startsWith("recipes ")) count++;
+        return count;
+    }
+
+    /** With a place in Compass the kiosk view comes, whatever asks for the panel, and what asked for it is done at once. */
+    static void opensInCompass() {
+        fresh(settings());
+        net.runAll();
+        host.slow = true;
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        // KS is asked where the view is. The panel counts as open and reads what it needs while KS brings it.
+        assert host.count("getPluginViews") == 1 && host.count("openPluginView") == 0 && host.overlays.isEmpty();
+        assert "Open".equals(host.entities.get("view")) && ui.model.recipesLoading;
+        host.answer();
+        assert host.count("openPluginView") == 1 && host.overlays.isEmpty();
+        host.answer();
+        // KS ends a screensaver itself when it brings a view.
+        assert host.overlays.isEmpty() && host.count("stopScreensaver") == 0;
+        viewComes();
+        net.runAll();
+        assert host.overlays.isEmpty() && "Open".equals(host.entities.get("view")) && !ui.posted(Cook.OPEN_WAIT_MS);
+        assert recipeLists() == 1 && ui.model.recipes.size() == 2 : source.calls;
+        // From here on commands act in it, and KS is not asked again.
+        cook.execute("openCookMode");
+        assert host.count("getPluginViews") == 1 && host.answers.isEmpty();
+        cook.execute("closeCookMode");
+        assert ui.viewCloses == 1 && "Closed".equals(host.entities.get("view")) && host.overlays.isEmpty();
+
+        // A card's link to a meal: the recipe loads while the view comes, and is there when it does.
+        clock.seconds(1);
+        cook.execute("openCookMode", Arrays.asList("meal", "1"));
+        assert ui.model.page == Model.Page.RECIPE && ui.model.recipeLoading;
+        host.answer();
+        host.answer();
+        net.runAll();
+        viewComes();
+        assert ui.model.page == Model.Page.RECIPE && "Pancakes".equals(ui.model.recipe.name) && ui.model.servings == 2 && host.overlays.isEmpty();
+        cook.startCooking();
+        cook.next();
+        ui.actions.viewHidden();
+        assert host.overlays.keySet().equals(Collections.singleton(Cook.DOCK)) && !ui.screenOn;
+
+        // The dock brings the step back. It stays until KS says that the view comes, and the screen is held from the touch on.
+        cook.openFromDock();
+        assert host.overlays.containsKey(Cook.DOCK) && ui.screenOn && ui.model.page == Model.Page.STEP;
+        cook.startTimer("Sauce", 600);
+        assert host.overlays.containsKey(Cook.DOCK) : "A timer in that moment does not take it either";
+        host.answer();
+        assert host.overlays.containsKey(Cook.DOCK);
+        host.answer();
+        assert host.overlays.isEmpty();
+        viewComes();
+        assert host.overlays.isEmpty() && ui.model.pageNumber == 2;
+
+        // A step command, twice, with the view closed: it comes once, and nothing moves unseen.
+        ui.actions.viewHidden();
+        clock.seconds(1);
+        cook.execute("nextStep");
+        clock.seconds(1);
+        cook.execute("previousStep");
+        host.answer();
+        clock.seconds(1);
+        cook.execute("previousStep");
+        host.answer();
+        viewComes();
+        assert ui.model.page == Model.Page.STEP && ui.model.pageNumber == 2 && host.overlays.isEmpty();
+        assert host.count("getPluginViews") == 4 && host.count("openPluginView") == 4 : host.commands;
+        clock.seconds(1);
+        cook.execute("previousStep");
+        assert ui.model.pageNumber == 1;
+
+        // The card of what is being cooked leads to its step, and the select opens the same view.
+        cook.home();
+        ui.actions.viewHidden();
+        cook.execute("openCookMode", Arrays.asList("cooking"));
+        host.answer();
+        host.answer();
+        viewComes();
+        assert ui.model.page == Model.Page.STEP && host.overlays.isEmpty();
+        ui.actions.viewHidden();
+        cook.onEvent("select.view", event("option", "Open"));
+        host.answer();
+        host.answer();
+        viewComes();
+        assert "Open".equals(host.entities.get("view")) && host.overlays.isEmpty();
+
+        // Cook today's meal with a plan read long ago: the plan comes before the view does, and the meal is there with it.
+        fresh(settings());
+        net.runAll();
+        host.slow = true;
+        host.inCompass = true;
+        clock.minutes(6);
+        int plans = planCalls();
+        cook.execute("cookToday");
+        host.answer();
+        net.runAll();
+        host.answer();
+        viewComes();
+        assert planCalls() == plans + 1 && ui.model.page == Model.Page.RECIPE && "Pancakes".equals(ui.model.recipe.name) && host.overlays.isEmpty();
+
+        // A swipe can be there before KS answers. Then nothing more is asked of KS.
+        ui.actions.viewHidden();
+        cook.execute("openCookMode");
+        viewComes();
+        int asked = host.commands.size();
+        host.answer();
+        assert host.commands.size() == asked && host.overlays.isEmpty() && !ui.posted(Cook.OPEN_WAIT_MS);
+    }
+
+    /** Without a place in Compass, or where KS does not bring the view, the window opens as it always has. */
+    static void opensTheWindow() {
+        // No place, or a side this user may not go to. KS says nothing when that changes, so it is asked each time.
+        fresh(settings());
+        net.runAll();
+        host.slow = true;
+        cook.execute("openCookMode");
+        assert host.overlays.isEmpty();
+        host.answer();
+        assert host.overlays.containsKey(Cook.MAIN) && host.count("openPluginView") == 0 && host.count("stopScreensaver") == 1;
+        net.runAll();
+        assert recipeLists() == 1 && !ui.posted(Cook.OPEN_WAIT_MS);
+        // The view gets a place while the window is up: the window keeps the commands, and the next opening finds the view.
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        assert host.answers.isEmpty() && host.overlays.containsKey(Cook.MAIN);
+        cook.close();
+        cook.execute("openCookMode");
+        host.answer();
+        host.answer();
+        assert host.overlays.isEmpty() && host.count("openPluginView") == 1;
+        viewComes();
+        ui.actions.viewHidden();
+        host.inCompass = false;
+        cook.execute("openCookMode");
+        host.answer();
+        assert host.overlays.containsKey(Cook.MAIN) && host.count("openPluginView") == 1;
+
+        // A Kiosk Satellite with views that does not say where they are.
+        fresh(settings());
+        host.inCompass = null;
+        cook.execute("openCookMode");
+        assert host.overlays.containsKey(Cook.MAIN) && host.count("openPluginView") == 0;
+
+        // KS knows a place but does not bring the view, as in Lockdown Mode.
+        fresh(settings());
+        net.runAll();
+        host.slow = true;
+        host.inCompass = true;
+        host.viewRefused = "Lockdown Mode is active";
+        cook.execute("openCookMode", Arrays.asList("meal", "1"));
+        host.answer();
+        assert host.overlays.isEmpty();
+        host.answer();
+        net.runAll();
+        assert host.overlays.containsKey(Cook.MAIN) && ui.model.page == Model.Page.RECIPE && "Pancakes".equals(ui.model.recipe.name);
+        assert !host.statusError && !ui.posted(Cook.OPEN_WAIT_MS) : "The window is no trouble to tell of";
+
+        // Too many commands at once, at either question.
+        fresh(settings());
+        host.inCompass = true;
+        host.refuse = true;
+        cook.execute("openCookMode");
+        assert host.overlays.containsKey(Cook.MAIN) && host.answers.isEmpty();
+        fresh(settings());
+        host.slow = true;
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        host.refuse = true;
+        host.answer();
+        assert host.overlays.containsKey(Cook.MAIN) && host.count("openPluginView") == 0;
+
+        // No answer in time, and no view in time. What comes later changes nothing, except the view itself, which takes the window's place.
+        fresh(settings());
+        net.runAll();
+        host.slow = true;
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        ui.run(Cook.OPEN_WAIT_MS);
+        assert host.overlays.containsKey(Cook.MAIN);
+        host.answer();
+        assert host.count("openPluginView") == 0 && host.overlays.containsKey(Cook.MAIN);
+        cook.close();
+        cook.execute("openCookMode");
+        host.answer();
+        host.answer();
+        assert host.overlays.isEmpty() && "Open".equals(host.entities.get("view"));
+        ui.run(Cook.OPEN_WAIT_MS);
+        assert host.overlays.containsKey(Cook.MAIN) && "Open".equals(host.entities.get("view"));
+        viewComes();
+        assert host.overlays.isEmpty() && "Open".equals(host.entities.get("view"));
+
+        // KS refuses the window once it has said that the view has no place: the dock is still there, the plugin's page says
+        // why nothing opened, and the next try opens.
+        fresh(settings());
+        cooking();
+        cook.close();
+        host.slow = true;
+        host.refuseOverlays = true;
+        cook.openFromDock();
+        assert "Open".equals(host.entities.get("view")) && ui.screenOn;
+        host.answer();
+        assert host.overlays.keySet().equals(Collections.singleton(Cook.DOCK)) && "Closed".equals(host.entities.get("view")) && !ui.screenOn;
+        assert host.statusError && host.status.contains("Too many overlays") : host.status;
+        host.refuseOverlays = false;
+        cook.openFromDock();
+        host.answer();
+        assert host.overlays.keySet().equals(Collections.singleton(Cook.MAIN)) && ui.model.page == Model.Page.STEP;
+    }
+
+    /** Closed, asked again or stopped while KS is still bringing the panel. */
+    static void closedOnItsWay() {
+        // Closed before KS has said where: nothing opens.
+        fresh(settings());
+        net.runAll();
+        host.slow = true;
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        cook.execute("closeCookMode");
+        assert "Closed".equals(host.entities.get("view")) && !ui.posted(Cook.OPEN_WAIT_MS);
+        host.answer();
+        assert host.overlays.isEmpty() && host.count("openPluginView") == 0;
+
+        // Closed when the view is already coming: it goes as soon as it is here.
+        cook.execute("openCookMode");
+        host.answer();
+        cook.onEvent("select.view", event("option", "Closed"));
+        assert "Closed".equals(host.entities.get("view")) && ui.viewCloses == 0;
+        host.answer();
+        viewComes();
+        assert ui.viewCloses == 1 && "Closed".equals(host.entities.get("view")) && host.overlays.isEmpty();
+        // Only that one. The next is the cook's own swipe.
+        viewComes();
+        assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view"));
+        ui.actions.viewHidden();
+
+        // Closed, and wanted again before it came: the same view stays, and it was asked for once.
+        int opened = host.count("openPluginView");
+        cook.execute("openCookMode");
+        host.answer();
+        cook.execute("closeCookMode");
+        cook.execute("openCookMode");
+        assert host.count("openPluginView") == opened + 1 && host.count("getPluginViews") == 3 : host.commands;
+        host.answer();
+        viewComes();
+        assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view")) && host.overlays.isEmpty();
+        ui.actions.viewHidden();
+
+        // Closed, and it never came: a swipe later on is not mistaken for it, and no window opens.
+        cook.execute("openCookMode");
+        host.answer();
+        cook.execute("closeCookMode");
+        ui.run(Cook.OPEN_WAIT_MS);
+        assert host.overlays.isEmpty() && "Closed".equals(host.entities.get("view"));
+        viewComes();
+        assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view"));
+        ui.actions.viewHidden();
+        host.answer();
+        // Nor after KS has said that it does not come.
+        host.viewRefused = "Plugin view is not available";
+        cook.execute("openCookMode");
+        host.answer();
+        cook.execute("closeCookMode");
+        host.answer();
+        assert host.overlays.isEmpty() && !ui.posted(Cook.OPEN_WAIT_MS);
+        viewComes();
+        assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view"));
+        ui.actions.viewHidden();
+        host.viewRefused = null;
+
+        // Toggle pressed again by someone who saw nothing yet: the view still comes.
+        clock.seconds(1);
+        cook.execute("toggleCookMode");
+        host.answer();
+        clock.seconds(1);
+        cook.execute("toggleCookMode");
+        host.answer();
+        viewComes();
+        assert "Open".equals(host.entities.get("view")) && ui.viewCloses == 1;
+        clock.seconds(1);
+        cook.execute("toggleCookMode");
+        assert "Closed".equals(host.entities.get("view")) && ui.viewCloses == 2;
+
+        // In Compass's center the view stays when it is closed on its way, and then it is on screen.
+        ui.centerOfCompass = true;
+        cook.execute("openCookMode");
+        host.answer();
+        cook.execute("closeCookMode");
+        host.answer();
+        viewComes();
+        assert ui.viewCloses == 3 && "Open".equals(host.entities.get("view"));
+
+        // The session ends in between: nothing is left to run, and KS's last answers open nothing.
+        fresh(settings());
+        host.slow = true;
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        cook.stop();
+        assert !ui.posted(Cook.OPEN_WAIT_MS);
+        host.answer();
+        assert host.overlays.isEmpty() && host.count("openPluginView") == 0;
     }
 
     static void startAndHome() {
@@ -2465,13 +2812,14 @@ public final class CookTest {
         host.refuseOverlays = true;
         cook.close();
         assert host.overlays.containsKey(Cook.DOCK);
-        boolean failed = false;
-        try {
-            cook.execute("openCookMode");
-        } catch (IllegalStateException expected) {
-            failed = true;
-        }
-        assert failed && host.overlays.containsKey(Cook.DOCK) && "Closed".equals(host.entities.get("view"));
+        int recipes = recipeReads();
+        cook.execute("openCookMode", Arrays.asList("meal", "1"));
+        assert host.overlays.containsKey(Cook.DOCK) && "Closed".equals(host.entities.get("view"));
+        assert host.statusError && host.status.contains("Too many overlays") : host.status;
+        clock.seconds(1);
+        cook.execute("cookToday");
+        net.runAll();
+        assert recipeReads() == recipes && recipeLists() == 0 : "Nothing opened, so a link and today's meal lead nowhere, and nothing is read for the first page";
         host.refuseOverlays = false;
         cook.execute("openCookMode");
         assert host.overlays.containsKey(Cook.MAIN) && !host.overlays.containsKey(Cook.DOCK);

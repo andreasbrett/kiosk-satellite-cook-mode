@@ -140,6 +140,8 @@ public final class ViewsTest {
         String status = "";
         boolean statusError;
         PluginViewFactory viewFactory;
+        /** The kiosk view has a place in Compass, so KS brings it there when it is asked to. */
+        boolean inCompass;
 
         @Override public void registerView(String key, PluginViewFactory factory) {
             assertEquals(Cook.VIEW_KEY, key);
@@ -147,7 +149,23 @@ public final class ViewsTest {
         }
         @Override public void executeCommand(String command, Map<String, Object> arguments, CommandCallback callback) {
             commands.add(command);
-            callback.onResult(true, "getDeviceInfo".equals(command) ? Collections.singletonMap("name", "Letna Kuhinja") : null, null);
+            Handler main = new Handler(Looper.getMainLooper());
+            if ("getPluginViews".equals(command)) {
+                // The answers that decide where the panel opens come a little later, as KS's do.
+                Map<String, Object> own = new HashMap<>();
+                own.put("id", Cook.VIEW_ID);
+                own.put("inCompass", inCompass);
+                main.post(() -> callback.onResult(true, Collections.singletonList(own), null));
+            } else if ("openPluginView".equals(command)) {
+                assertEquals(Collections.singletonMap("id", Cook.VIEW_ID), arguments);
+                main.post(() -> {
+                    // KS says yes first and makes the view after that.
+                    callback.onResult(true, null, null);
+                    main.post(() -> makeView(HEADER_DP));
+                });
+            } else {
+                callback.onResult(true, "getDeviceInfo".equals(command) ? Collections.singletonMap("name", "Letna Kuhinja") : null, null);
+            }
         }
         @Override public void updateSettings(Map<String, Object> values) { saved.putAll(values); }
         @Override public void subscribe(String event) {}
@@ -4069,6 +4087,7 @@ public final class ViewsTest {
     private static final int HEADER_NARROW_DP = 112;
 
     private View kioskView;
+    private View kioskHeader;
     private ViewContext viewContext;
 
     /**
@@ -4076,8 +4095,24 @@ public final class ViewsTest {
      * on KS's ground: what KS draws in it is KS's own, and no picture of it is made up.
      */
     private void openView(int headerDp, String... args) {
+        makeView(headerDp, args);
+        settle();
+    }
+
+    /** Another view of Compass comes: KS hides this one and takes it apart. Coming back makes a new one. */
+    private void leaveView() {
+        host.viewFactory.onHide(kioskView);
+        host.viewFactory.onDestroy(kioskView);
+        content.removeView(kioskView);
+        content.removeView(kioskHeader);
+        kioskView = null;
+        settle();
+    }
+
+    private void makeView(int headerDp, String... args) {
         viewContext = new ViewContext();
         View band = new View(activity);
+        kioskHeader = band;
         band.setBackgroundColor(theme.groundColor());
         content.addView(band, new FrameLayout.LayoutParams(-1, theme.px(headerDp)));
         kioskView = host.viewFactory.create(activity, theme, viewContext);
@@ -4085,7 +4120,6 @@ public final class ViewsTest {
         under.topMargin = theme.px(headerDp);
         content.addView(kioskView, under);
         host.viewFactory.onShow(kioskView, Arrays.asList(args));
-        settle();
     }
 
     /** Every button TalkBack can reach says what it is, by its words or by a description. */
@@ -4220,6 +4254,49 @@ public final class ViewsTest {
         content.removeView(kioskView);
         settle();
         assertEquals("Closed", host.entities.get("view"));
+    }
+
+    /** With a place in Compass an action and the dock bring the kiosk view there, at the step it was left at. Without one the window opens. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
+    public void whatOpensThePanelBringsTheKioskViewInCompass() {
+        english = true;
+        begin("view-opened", true, settings("English"));
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        assertNull("KS answers a little later", kioskView);
+        settle();
+        assertNotNull(kioskView);
+        assertNull(host.overlays.get(Cook.MAIN));
+        assertEquals("Open", host.entities.get("view"));
+        tap(find("Beef goulash"));
+        assertEquals("Beef goulash", viewContext.header().trail());
+        tap(find(s.startCooking));
+        tap(find(s.nextStep));
+        String at = counter();
+
+        View first = kioskView;
+        leaveView();
+        assertEquals("Closed", host.entities.get("view"));
+        tap(host.overlays.get(Cook.DOCK).view);
+        assertNotNull(kioskView);
+        assertTrue("a new view", kioskView != first);
+        assertNull(host.overlays.get(Cook.DOCK));
+        assertNull(host.overlays.get(Cook.MAIN));
+        assertEquals(at, counter());
+        assertEquals("Beef goulash", viewContext.header().trail());
+        assertTrue(viewContext.header().canGoBack());
+        assertEquals(Cook.TAB_COOKING, viewContext.header().activeTab());
+        shot("step");
+
+        // Taken out of Compass, the same touch opens the window, with its own close button.
+        leaveView();
+        host.inCompass = false;
+        tap(host.overlays.get(Cook.DOCK).view);
+        assertNull(kioskView);
+        assertNotNull(host.overlays.get(Cook.MAIN).view);
+        assertNull(host.overlays.get(Cook.DOCK));
+        assertEquals(at, counter());
+        assertNotNull(described(s.close));
     }
 
     /**
