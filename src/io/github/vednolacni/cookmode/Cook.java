@@ -161,6 +161,8 @@ final class Cook implements Ui.Actions {
     /** The kiosk view is on screen, in Compass or over what was there. */
     private boolean viewShown;
     private Opening opening = Opening.NONE;
+    /** Counts the openings KS is asked about, so that a late answer to an earlier one is dropped. */
+    private int openings;
     /** What the kiosk view's header last showed, so that only a change goes to KS. */
     private String headerShown = "";
     private boolean dockShown;
@@ -656,9 +658,10 @@ final class Cook implements Ui.Actions {
 
     private void askWhere() {
         opening = Opening.ASKING;
+        int asked = ++openings;
         ui.post(openTask, OPEN_WAIT_MS);
         try {
-            host.executeCommand("getPluginViews", NONE, (ok, data, error) -> where(ok && inCompass(data)));
+            host.executeCommand("getPluginViews", NONE, (ok, data, error) -> where(asked, ok && inCompass(data)));
         } catch (RuntimeException refused) {
             // KS takes only so many commands at a time, and the panel does not wait for them.
             openWindow();
@@ -675,8 +678,8 @@ final class Cook implements Ui.Actions {
     }
 
     /** KS has said where the kiosk view is. An answer that comes after the panel was closed again, or opened, is nothing new. */
-    private synchronized void where(boolean inCompass) {
-        if (host == null || opening != Opening.ASKING) return;
+    private synchronized void where(int asked, boolean inCompass) {
+        if (host == null || asked != openings || opening != Opening.ASKING) return;
         try {
             if (inCompass) bringView();
             else openWindow();
@@ -688,16 +691,17 @@ final class Cook implements Ui.Actions {
     /** KS slides Compass to the kiosk view, and ends a screensaver on its own. What a link asks for is done here, so nothing goes along. */
     private void bringView() {
         opening = Opening.COMING;
+        int asked = openings;
         try {
-            host.executeCommand("openPluginView", Collections.<String, Object>singletonMap("id", VIEW_ID), (ok, data, error) -> comes(ok));
+            host.executeCommand("openPluginView", Collections.<String, Object>singletonMap("id", VIEW_ID), (ok, data, error) -> comes(asked, ok));
         } catch (RuntimeException refused) {
             openWindow();
         }
     }
 
     /** KS brings the kiosk view, or it does not, as in Lockdown Mode. It says yes before the view is there. */
-    private synchronized void comes(boolean yes) {
-        if (host == null) return;
+    private synchronized void comes(int asked, boolean yes) {
+        if (host == null || asked != openings) return;
         try {
             if (opening == Opening.COMING) {
                 if (yes) hideDockNow();
@@ -880,8 +884,8 @@ final class Cook implements Ui.Actions {
         boolean want = !onScreen() && (timers.any() || cooking || resume != null);
         ui.renderDock(cooking && recipe != null ? recipe.name + cookingProgress() : resume != null ? recipeName : "", strings);
         if (want && !dockShown) showDock(OverlaySpec.SLIDE);
-        // Until KS has said where the panel opens the dock stays, since KS can still refuse the window.
-        else if (!want && dockShown && opening != Opening.ASKING) hideDockNow();
+        // On its way the panel can still be refused, so the dock stays until something is sure to open.
+        else if (!want && dockShown && !onItsWay()) hideDockNow();
     }
 
     private void showDock(String enter) {
@@ -1143,7 +1147,8 @@ final class Cook implements Ui.Actions {
     @Override public synchronized void viewShown(List<String> args) {
         if (host == null) return;
         boolean was = onScreen();
-        boolean unwanted = opening == Opening.UNWANTED;
+        // A link to a page is the cook's own, and not the view that was taken back a moment ago.
+        boolean unwanted = opening == Opening.UNWANTED && (args == null || args.isEmpty());
         arrived();
         viewShown = true;
         lastTouch = clock.millis();
@@ -2256,8 +2261,9 @@ final class Cook implements Ui.Actions {
         page = Model.Page.HOME;
         clearBanner();
         if (wasLink) guardCommand("hideOverlayPage");
-        // The window closes. The kiosk view stays where the cook put it, on its first page.
-        if (shown) close();
+        // The window closes, and what is still on its way is not wanted any more. The kiosk view stays where the cook put it,
+        // on its first page.
+        if (shown || onItsWay()) close();
         else updateDock();
         updateAwake();
         changed();

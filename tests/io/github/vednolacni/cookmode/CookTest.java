@@ -49,7 +49,7 @@ public final class CookTest {
         Boolean inCompass = false;
         /** Why KS does not bring the kiosk view, or null when it does. */
         String viewRefused;
-        /** KS's answers about the view wait until answer(), as on a kiosk, where each comes a moment later. */
+        /** KS's answers about the view wait until answer(), as on a kiosk, where each comes a moment later. They say what was so when it was asked. */
         boolean slow;
         final List<Runnable> answers = new ArrayList<>();
         void answer() {
@@ -86,10 +86,12 @@ public final class CookTest {
                 }
             } else if ("getPluginViews".equals(command)) {
                 assert viewsOn && arguments.isEmpty();
-                answered(() -> callback.onResult(true, pluginViews(), null));
+                List<Object> found = pluginViews();
+                answered(() -> callback.onResult(true, found, null));
             } else if ("openPluginView".equals(command)) {
                 assert arguments.equals(Collections.singletonMap("id", "cook-mode/cook")) : arguments;
-                answered(() -> callback.onResult(viewRefused == null, null, viewRefused));
+                String refusal = viewRefused;
+                answered(() -> callback.onResult(refusal == null, null, refusal));
             }
         }
         public void updateSettings(Map<String, Object> values) { saved.putAll(values); }
@@ -1299,6 +1301,8 @@ public final class CookTest {
         assert host.overlays.containsKey(Cook.DOCK) : "A timer in that moment does not take it either";
         host.answer();
         assert host.overlays.containsKey(Cook.DOCK);
+        cook.startTimer("Rice", 700);
+        assert host.overlays.containsKey(Cook.DOCK) : "KS can still refuse the view";
         host.answer();
         assert host.overlays.isEmpty();
         viewComes();
@@ -1472,6 +1476,33 @@ public final class CookTest {
         host.answer();
         assert host.overlays.isEmpty() && host.count("openPluginView") == 0;
 
+        // An answer to an opening that was taken back is not the next one's, whose own comes right after it.
+        host.inCompass = false;
+        cook.execute("openCookMode");
+        Runnable earlier = host.answers.remove(0);
+        cook.execute("closeCookMode");
+        host.inCompass = true;
+        cook.execute("openCookMode");
+        earlier.run();
+        assert host.overlays.isEmpty() : "The view has its place since";
+        host.viewRefused = "Plugin view is not available";
+        host.answer();
+        assert host.count("openPluginView") == 1;
+        host.viewRefused = null;
+        ui.run(Cook.OPEN_WAIT_MS);
+        assert host.overlays.containsKey(Cook.MAIN);
+        cook.close();
+        earlier = host.answers.remove(0);
+        cook.execute("openCookMode");
+        host.answer();
+        assert host.count("openPluginView") == 2;
+        earlier.run();
+        assert host.overlays.isEmpty() : "The first view did not come, and this one still can";
+        host.answer();
+        viewComes();
+        assert "Open".equals(host.entities.get("view")) && host.overlays.isEmpty() && ui.viewCloses == 0;
+        ui.actions.viewHidden();
+
         // Closed when the view is already coming: it goes as soon as it is here.
         cook.execute("openCookMode");
         host.answer();
@@ -1486,15 +1517,27 @@ public final class CookTest {
         ui.actions.viewHidden();
 
         // Closed, and wanted again before it came: the same view stays, and it was asked for once.
-        int opened = host.count("openPluginView");
+        int opened = host.count("openPluginView"), asked = host.count("getPluginViews");
         cook.execute("openCookMode");
         host.answer();
         cook.execute("closeCookMode");
         cook.execute("openCookMode");
-        assert host.count("openPluginView") == opened + 1 && host.count("getPluginViews") == 3 : host.commands;
+        assert host.count("openPluginView") == opened + 1 && host.count("getPluginViews") == asked + 1 : host.commands;
         host.answer();
         viewComes();
         assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view")) && host.overlays.isEmpty();
+        ui.actions.viewHidden();
+
+        // Closed, and then a link of the kiosk's own leads to a page of the view: that one stays, also when the first comes after it.
+        cook.execute("openCookMode");
+        host.answer();
+        cook.execute("closeCookMode");
+        ui.actions.viewShown(Arrays.asList("meal", "1"));
+        assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view")) && ui.model.page == Model.Page.RECIPE;
+        host.answer();
+        viewComes();
+        assert ui.viewCloses == 1 && "Open".equals(host.entities.get("view")) && ui.model.page == Model.Page.RECIPE;
+        cook.home();
         ui.actions.viewHidden();
 
         // Closed, and it never came: a swipe later on is not mistaken for it, and no window opens.
@@ -1540,6 +1583,27 @@ public final class CookTest {
         host.answer();
         viewComes();
         assert ui.viewCloses == 3 && "Open".equals(host.entities.get("view"));
+
+        // Cooking ends while the panel is on its way back: it stays closed, the window as well as the view.
+        fresh(settings());
+        cooking();
+        cook.close();
+        host.slow = true;
+        cook.openFromDock();
+        cook.execute("endCooking");
+        host.answer();
+        assert host.overlays.isEmpty() && "Closed".equals(host.entities.get("view")) && !ui.screenOn;
+        fresh(settings());
+        cooking();
+        cook.close();
+        host.slow = true;
+        host.inCompass = true;
+        cook.openFromDock();
+        host.answer();
+        cook.execute("endCooking");
+        host.answer();
+        viewComes();
+        assert ui.viewCloses == 1 && host.overlays.isEmpty() && "Closed".equals(host.entities.get("view")) && !ui.screenOn;
 
         // The session ends in between: nothing is left to run, and KS's last answers open nothing.
         fresh(settings());
