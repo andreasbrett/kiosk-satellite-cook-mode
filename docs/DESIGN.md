@@ -128,7 +128,7 @@ Everything else goes through `Cook.open()`: the actions, the cards' links and th
 2. With a place, `openPluginView` has KS slide Compass to it. KS says yes before the view is there, so the opening ends at the view's `onShow` and not at that answer.
 3. Without one, when KS refuses, as in Lockdown Mode, or when the view is not there after five seconds, the window opens as it always did. A view that comes later still takes the window's place.
 
-Meanwhile the panel counts as on screen. A link's meal starts to load at once, a second command waits for the same panel instead of asking for another, and a step does not move while nobody can see it. A close in between takes back what has not come yet, and closes the view if it comes all the same. The dock stays until something is sure to open.
+Meanwhile the panel counts as on screen. A link's meal starts to load at once, a second command waits for the same panel instead of asking for another, and a step does not move while nobody can see it. A close or End cooking in between takes back what has not come yet, and closes the view if it comes all the same. Each opening has a number, so an answer to one that was taken back does not decide for the next. The dock stays until something is sure to open.
 
 A view with no place in Compass would open over the screen at hand, and could do that for the actions too. The window stays there, since it needs no **Plugin views** for the role, turns the steps by a swipe, and is what has been in use so far. Nothing of the view has been tried on a tablet yet.
 
