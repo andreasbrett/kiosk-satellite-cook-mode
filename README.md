@@ -68,7 +68,7 @@ Make it yours:
 
 Also built in:
 
-- 🧭 **A view in Compass**, beside Calendar and To-do, and in Quick Controls.
+- 🧭 **A view in Compass**, beside Calendar and To-do. Gestures, buttons and cards bring it up there.
 - 👏 **Hands-free.** Claps, corner taps and raised fingers can turn the step, start its timer or stop the alarm.
 - 🔊 **Read aloud**, by the tablet's voice or Home Assistant's.
 - 🏠 **Home Assistant.** Buttons that open the panel, and sensors for the recipe, the step and the timers.
@@ -95,8 +95,8 @@ All of it in more words:
 - **A screen that stays on.** The screensaver holds back while a recipe is up, until nobody has touched the tablet for as long as you choose, so a forgotten recipe does not keep it on all night.
 - **Hands-free.** Next step, Previous step, Read step, Start the step's timer, One more minute and Stop the alarm are plugin actions for claps, corner taps and Show fingers. A ringing timer takes the first such command and only goes quiet, so a false clap cannot wipe what ended. The next one clears it. One more minute is the exception: it starts the timer again for a minute.
 - **Finish.** After the last step it can add the meal to Tandoor's cook log, or make today the recipe's last made day in Mealie. Norish keeps none.
-- **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe in the panel. In Compass that puts today's meals one swipe away.
-- **A view in Compass.** Cook Mode is also one of Kiosk Satellite's own views, beside Calendar and To-do, with KS's header above it. Put it in the Compass layout, add it to Quick Controls or open it with a gesture or a link. It shows the same recipe as the panel, at the same step.
+- **Cards for a native dashboard.** The meal plan, the recipe being cooked and the timers are three cards for Kiosk Satellite's native dashboards, with a Kitchen dashboard to start from. A tap on a meal opens its recipe. In Compass that puts today's meals one swipe away.
+- **A view in Compass.** Cook Mode is also one of Kiosk Satellite's own views, beside Calendar and To-do, with KS's header above it. Put it in the Compass layout, add it to Quick Controls or open it with a gesture or a link. It shows the same recipe as the panel, at the same step. With a place in the layout, whatever opens the panel brings the view instead.
 - **It remembers.** Closing the panel keeps your place. Opening it again returns to the same step, until you end cooking. Closing the last page ends cooking, because the meal is ready. The step also survives a restart of the kiosk, unless it stays off for about 12 hours. The timers survive however long it stays off. A timer that ended less than half an hour ago rings when the kiosk comes back, and the plugin's page mentions an older one.
 - **Three languages.** English, Slovenian and French, including Slovenian's four plural forms and the decimal commas of both. [Adding a language](CONTRIBUTING.md#adding-a-language) says how another one comes in.
 - **Its own screens.** The panel reads the recipes straight from the server and draws them itself. There is no web page in a frame, and the recipe app is only the place the recipes live.
@@ -120,11 +120,12 @@ Cook Mode is also a view of Kiosk Satellite's own, beside Calendar and To-do, un
 1. Open **Settings > Navigation**, tap **Add** at the end of a side of the layout and pick **Cook Mode**.
 2. Swipe to it. Swiped away, the small timer card comes back with what is cooking, and swiping back finds the same page.
 
-It can also open over whatever is on the screen, and its close button goes back there. Placed in Compass, these slide to it instead:
+With a place there, whatever opens Cook Mode slides to it:
 
-- its item in Quick Controls,
-- a gesture that opens a plugin view,
-- a link, such as the navigation path of a card's tap action.
+- its item in Quick Controls, a gesture that opens a plugin view, and a link, such as the navigation path of a card's tap action,
+- from Kiosk Satellite 2026.12.30 also the actions, such as **Open Cook Mode**, the cards and the timer card.
+
+**So that the step stays up while you cook:** Compass goes back to its center once nobody has touched the screen for 5 minutes, also in the middle of a recipe. The timer card is there then, and a tap on it brings the step back. Put Cook Mode in the center, where it stays, or set **Return to center** to a longer time, or to 0 for never, under **Settings > Navigation > Compass options**.
 
 | Link | What it does |
 | --- | --- |
@@ -137,7 +138,7 @@ How it differs from the panel:
 - A swipe belongs to Compass, so it does not change the step. **Next step** and the arrow do.
 - With the Kiosk Satellite look it stands on the ground of KS's own views. Warm kitchen keeps its colors.
 
-The actions, the cards and the timer card still open the panel. While the view is on the screen they act in the view, so the two never show at once.
+Without a place in Compass, the view's item, gesture and links open it over whatever is on the screen, and its close button goes back there. The actions, the cards and the timer card then open the panel, as they also do on Kiosk Satellite 2026.12.29 and for someone whose role may not open the view. The two never show at once: with the view on the screen, everything acts in it.
 
 On a kiosk with users, a role sees the view only with **Plugin views** on under **Settings > Users & Roles**. It is on for Admin and Household, and off for Restricted and Guest. The panel does not need it.
 
@@ -151,7 +152,7 @@ To have today's meals one swipe away, and a recipe one tap more:
 
 1. Open **Settings > Native Dashboards**, on the kiosk or in the remote admin, choose **Start from template** and pick **Kitchen**, listed with Cook Mode's name. Give it a name, and change it as you like. On a dashboard you already have, the cards are under **Information** in **Add card**.
 2. Open **Settings > Navigation**, tap **Add** at the end of a side of the layout and pick the dashboard you made.
-3. Swipe to it and tap a meal. The panel opens over the dashboard and keeps the swipes until you close it.
+3. Swipe to it and tap a meal. The panel opens over the dashboard and keeps the swipes until you close it. If Cook Mode has a place in Compass too, the kiosk slides to it instead.
 
 The cards are new in 0.5.0 and have yet to be tried by hand on a tablet: the picture is drawn from their templates outside a kiosk, and on yours they take the colors of the dashboard. If one looks wrong, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.
 
@@ -164,7 +165,7 @@ The cards are new in 0.5.0 and have yet to be tried by hand on a tablet: the pic
 | Cooking now | The recipe being cooked, which step it is at, and the step's words. A tap opens the panel at that step. | **Lines of the step**, 1 to 12. |
 | Cooking timers | Every timer, counting down. One that rings has its own **Stop**, which clears it, and **+1 min**. | |
 
-A tap anywhere else on a card opens the panel over the dashboard. Each card is as tall as what it shows, with **Fit to content** under **Size**. The **Kitchen** dashboard has the meal plan beside a clock, the recipe being cooked and the timers, and is an ordinary dashboard once you have made it.
+A tap anywhere else on a card opens the panel. Each card is as tall as what it shows, with **Fit to content** under **Size**. The **Kitchen** dashboard has the meal plan beside a clock, the recipe being cooked and the timers, and is an ordinary dashboard once you have made it.
 
 What the cards say is in the panel's language, whatever language Kiosk Satellite itself is in. Their names and their settings in the editor are in English, because a plugin gives Kiosk Satellite one name for each.
 
@@ -285,7 +286,7 @@ Opening one recipe can also say it is private and not shared with the token's us
 
 | Action | What it does |
 | --- | --- |
-| Open Cook Mode, Close Cook Mode, Toggle Cook Mode | The panel. Opening wakes the screen and closes the screensaver. |
+| Open Cook Mode, Close Cook Mode, Toggle Cook Mode | The panel, or the view where it has [a place in Compass](https://github.com/vednolacni/kiosk-satellite-cook-mode#cook-mode-in-compass). Opening wakes the screen and closes the screensaver. |
 | Cook today's meal | Goes straight to the next meal planned today, reading the plan first when what it has is more than five minutes old, so a meal changed meanwhile counts. Norish's and Mealie's meals have no time, so they count as breakfast at 8:00, lunch at 12:00, dinner at 18:00 and a snack at 21:00. Mealie's other types count as a side right after dinner, a dessert at 19:00 and a drink after the day's meals. A Mealie meal for the whole week is today's meal only when nothing else is planned today. |
 | Next step, Previous step | Move through the recipe. With every step on one page Next folds the step at hand, and Previous opens the one before it again. On the first page Next opens today's meal. With the panel closed or under a screensaver, the first one only brings it back. A ringing timer comes first, and the panel comes back after it is cleared. |
 | Read step | Reads the current step aloud. |
@@ -369,7 +370,7 @@ Reports, translations and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUT
 <details>
 <summary><b>How it is built, tested and released</b></summary>
 
-The plugin is built from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). `sdk/` and `tools/` are the template's, unchanged except for the test list in `tools/test.py`. `sdk/` is the template's of December 2026, at its commit `c5ea04f`, which has the cards. `tools/` are the ones the plugin started from.
+The plugin is built from the [Kiosk Satellite plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). `sdk/` and `tools/` are the template's, unchanged except for the test list in `tools/test.py`. `sdk/` is the template's of December 2026, at its commit `4789aa4`, which has the views. `tools/` are the ones the plugin started from.
 
 | Path | What it holds |
 | --- | --- |
