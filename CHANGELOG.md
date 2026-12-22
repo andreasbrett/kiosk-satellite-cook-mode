@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0
+
+AnyList, the fourth recipe app. [jbergler](https://github.com/jbergler) wrote it, and tried it on a kiosk tablet with a real account before the password got a setting of its own. If something is wrong with yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose).
+
+- **Added** [AnyList](https://www.anylist.com/), read only. Your recipes come with their photos, ingredients, steps, times and servings, and the meal plan with AnyList's labels and their colors. Choose **AnyList** as the recipe app, enter the account's email and password and press **Test**. There is no server to run. A finished meal is not recorded, since AnyList keeps no cook log, the recent list is what was saved last, and the search looks at the names of the recipes.
+
+Two things to know before you sign in:
+
+- AnyList publishes no API, so the plugin uses the one AnyList's own apps use. AnyList can change it without notice, and Cook Mode may then stop reading it until it is updated.
+- The password can do anything the account can, so an account of its own for the kitchen is the safest. It goes only to AnyList, over https.
+
+Nothing changes with Tandoor, Norish and Mealie.
+
 ## 0.7.1
 
 Cook Mode in Compass, now from everywhere, and three fixes of the view. If you use the view, update: opening it on a recipe with a long name could turn Cook Mode off. The view has yet to be tried on a tablet: if something is wrong on yours, [open an issue](https://github.com/vednolacni/kiosk-satellite-cook-mode/issues/new/choose) with a screenshot.

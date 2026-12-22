@@ -129,12 +129,12 @@ Translate as you would say it at the stove, and have someone fluent read it befo
    - `servingsWord()`: the word after a number of servings, for every number, halves included. French says *1½ portion* and *2 portions*. Slovenian has four forms.
    - `unitForm()`: which of a unit's names follows an amount, as an index into your columns in `Units`.
 3. **`Strings.java`**: the words.
-   - A list such as `GERMAN_WORDS`, with the same 76 texts in exactly the order of `ENGLISH_WORDS`. The order is what ties a text to its place on the screen. The last seven are the meal slots: Breakfast, Lunch, Dinner, Snack, Side, Drink, Dessert.
+   - A list such as `GERMAN_WORDS`, with the same 78 texts in exactly the order of `ENGLISH_WORDS`. The order is what ties a text to its place on the screen. The last seven are the meal slots: Breakfast, Lunch, Dinner, Snack, Side, Drink, Dessert.
    - Keep each `%s` and `%d`, and keep them in the order English has them.
-   - Words in braces, such as `{app}`, `{key}` and `{recent}`, are filled in for each recipe app by the language's own method, like `french(app)`. Add braces of your own where grammar asks for them: French has `{the key}`, `{of the key}` and `{this key}`, since *le jeton* and *la clé* take different words around them.
+   - Words in braces, such as `{app}`, `{key}` and `{recent}`, are filled in for each recipe app by the language's own method, like `french(app)`. Add braces of your own where grammar asks for them: French has `{the key}`, `{of the key}` and `{this key}`, since *le jeton* and *la clé* take different words around them. `{setup}` and `{refused}` are whole sentences, since AnyList has an email and a password where the others have an address and a key.
    - That method also gives the `Locale` and two date patterns, the long one for the header and the short one for the days of the meal plan.
    - A recipe app's menus are named as that app shows them in your language. Where it does not speak the language, the English names stay, as in *Settings > User > API keys*.
-   - Three constants, one for each recipe app, and a case in `Strings.of()`.
+   - Four constants, one for each recipe app, and a case in `Strings.of()`.
 4. **`Units.java`**: Norish keeps units as ids, such as `tablespoon`, and the plugin names them. Add your columns to the end of every row of `MEASURES`, one for each form `unitForm()` can ask for, and one column to `WORDS`. Then point `name()` and `words()` at them.
 5. **`kiosk-satellite-plugin.json`**: the language's own name among the options of the `language` setting.
 6. **`LanguageTest`**:
