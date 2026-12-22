@@ -43,6 +43,8 @@ final class Cook implements Ui.Actions {
     static final String TAB_TODAY = "today";
     static final String TAB_COOKING = "cooking";
     static final String ACTION_TIMERS = "timers";
+    /** The longest text KS takes beside the view's name in its header. It throws at a longer one. */
+    static final int TRAIL_MOST = 40;
     static final String CLOSED = "Closed";
     static final String OPEN = "Open";
     /** Keeps today's meals fresh, also for Home Assistant, and moves the plan past midnight. */
@@ -2219,7 +2221,7 @@ final class Cook implements Ui.Actions {
     private void header() {
         if (!viewAvailable) return;
         boolean session = (cooking && recipe != null) || resume != null;
-        String trail = page == Model.Page.HOME ? "" : recipe != null ? recipe.name : recipeName;
+        String trail = page == Model.Page.HOME ? "" : CardData.clip(recipe != null ? recipe.name : recipeName, TRAIL_MOST);
         String today = settings.showPlan ? strings.today : strings.recipes;
         String active = page == Model.Page.HOME ? TAB_TODAY : TAB_COOKING;
         String key = trail + '\n' + (page != Model.Page.HOME) + '\n' + (session ? today + '\n' + strings.cooking + '\n' + active : "") + '\n' + strings.timers;

@@ -173,7 +173,20 @@ public final class CookTest {
         /** What the kiosk view's header shows now, and how many times it changed. */
         KsViewHeader header;
         int headers;
-        public void viewHeader(KsViewHeader next) { header = next; headers++; }
+        public void viewHeader(KsViewHeader next) { checkHeader(next); header = next; headers++; }
+        /** KS's own limits, at which it throws: 40 characters after the view's name, six tabs and three buttons of 32 characters. */
+        static void checkHeader(KsViewHeader header) {
+            assert header.trail().trim().length() <= 40 : header.trail();
+            assert header.tabs().size() <= 6 && header.actions().size() <= 3;
+            List<Map<String, Object>> buttons = new ArrayList<>(header.tabs());
+            buttons.addAll(header.actions());
+            for (Map<String, Object> button : buttons) {
+                String label = ((String) button.get("label")).trim();
+                assert !label.isEmpty() && label.length() <= 32 : label;
+                assert ((String) button.get("id")).matches("[a-z][a-z0-9_-]{0,39}") && ((String) button.get("icon")).matches("mdi:[a-z0-9]+(?:-[a-z0-9]+)*") : button;
+            }
+            assert header.activeTab() == null || header.activeTab().matches("[a-z][a-z0-9_-]{0,39}") : header.activeTab();
+        }
         /** How many times the view was asked to close. KS then hides it, unless it is Compass's center. */
         int viewCloses;
         boolean centerOfCompass;
@@ -1151,6 +1164,27 @@ public final class CookTest {
         values.put("showPlan", false);
         cook.configure(values);
         assert tabs(ui.header).equals(Arrays.asList("today Recepti", "cooking Kuhanje")) && "Časovniki".equals(ui.header.actions().get(0).get("label")) : tabs(ui.header);
+
+        // KS throws at a name over 40 characters, so a longer one is cut, while it loads and after, and never inside a character.
+        String whole = "Slow-cooked beef goulash with potatoes and dumplings";
+        fresh(settings());
+        net.runAll();
+        source.recipe = named(whole);
+        cook.openRecipe(new RecipeSource.Summary("7", whole, "", 30));
+        assert "Slow-cooked beef goulash with potatoes…".equals(ui.header.trail()) && ui.model.recipeLoading : ui.header.trail();
+        net.runAll();
+        assert "Slow-cooked beef goulash with potatoes…".equals(ui.header.trail()) && whole.equals(ui.model.recipe.name) : ui.header.trail();
+        String fits = "Forty characters of a name are not cut!!";
+        cook.openRecipe(new RecipeSource.Summary("8", fits, "", 30));
+        assert fits.length() == 40 && fits.equals(ui.header.trail()) : ui.header.trail();
+        cook.openRecipe(new RecipeSource.Summary("9", "Thirty-eight characters and then this \uD83E\uDD57 salad", "", 30));
+        assert "Thirty-eight characters and then this…".equals(ui.header.trail()) : ui.header.trail();
+    }
+
+    /** The recipe the tests cook, by another name. */
+    static Recipe named(String name) {
+        Recipe made = recipe();
+        return new Recipe(made.id, name, made.description, made.image, made.servings, made.servingsText, made.workingMinutes, made.waitingMinutes, made.webUrl, made.sourceUrl, made.steps);
     }
 
     /** A Kiosk Satellite without plugin views: the window alone, and nothing asked of a view. */

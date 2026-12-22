@@ -4036,8 +4036,11 @@ public final class ViewsTest {
         final List<View> claimedSideways = new ArrayList<>();
         final List<View> claimedOther = new ArrayList<>();
         int closes;
+        /** The layout class of a tablet that was turned, or null for the one its screen gives. */
+        String turned;
         @Override public String key() { return Cook.VIEW_KEY; }
         @Override public String layoutClass() {
+            if (turned != null) return turned;
             android.util.DisplayMetrics display = activity.getResources().getDisplayMetrics();
             float wide = display.widthPixels / display.density;
             float tall = display.heightPixels / display.density;
@@ -4048,7 +4051,11 @@ public final class ViewsTest {
         @Override public String activeTab() { return ""; }
         @Override public Map<String, Object> activeUser() { return Collections.<String, Object>emptyMap(); }
         @Override public List<String> args() { return Collections.<String>emptyList(); }
-        @Override public void setHeader(KsViewHeader header) { headers.add(header); }
+        /** KS checks a header at once and throws at one it does not take, also in the middle of making the view. */
+        @Override public void setHeader(KsViewHeader header) {
+            if (header.trail() != null && header.trail().trim().length() > 40) throw new IllegalArgumentException("View header trail must be at most 40 characters");
+            headers.add(header);
+        }
         @Override public void claimTouch(View view, boolean horizontal, boolean vertical) {
             if (horizontal && !vertical) claimedSideways.add(view);
             else claimedOther.add(view);
@@ -4148,6 +4155,9 @@ public final class ViewsTest {
         assertTrue(viewContext.claimedOther.isEmpty());
         assertTrue(viewContext.header().trail().isEmpty());
         assertFalse(viewContext.header().canGoBack());
+        // On a narrow screen KS draws a header's only button over the page, where Next step is, so there the header has none.
+        boolean narrow = KsViewContext.LAYOUT_NARROW.equals(viewContext.layoutClass());
+        assertEquals(narrow ? 0 : 1, viewContext.header().actions().size());
 
         tap(find("Beef goulash"));
         assertNotNull(find(s.startCooking));
@@ -4165,6 +4175,7 @@ public final class ViewsTest {
         assertInView(find(s.nextStep));
         assertEquals(2, viewContext.header().tabs().size());
         assertEquals(Cook.TAB_COOKING, viewContext.header().activeTab());
+        assertEquals(narrow ? 0 : 1, viewContext.header().actions().size());
         tapChip(step);
         advance(3);
         shot("3-step");
@@ -4177,8 +4188,9 @@ public final class ViewsTest {
         tap(find(s.nextStep));
         assertNotEquals(at, counter());
 
-        // The header's Timers opens the sheet.
-        host.viewFactory.onAction(kioskView, Cook.ACTION_TIMERS);
+        // The header's Timers opens the sheet, and on a narrow screen the page's own button does.
+        if (narrow) tap(described(s.timers));
+        else host.viewFactory.onAction(kioskView, Cook.ACTION_TIMERS);
         settle();
         assertNotNull(find(s.newTimer));
         assertReadable("3-timers");
@@ -4208,6 +4220,64 @@ public final class ViewsTest {
         content.removeView(kioskView);
         settle();
         assertEquals("Closed", host.entities.get("view"));
+    }
+
+    /**
+     * KS takes 40 characters after the view's name and throws at more. While it makes the view that turns the plugin off,
+     * with its timers, so a longer name is cut in the header and whole on the page.
+     */
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
+    public void aLongNameInTheKioskViewsHeader() {
+        english = true;
+        begin("view-long-name", true, settings("English"));
+        String name = "Slow-cooked beef goulash with potatoes and dumplings";
+        kitchen.put(new Recipe("1", name, "", "", 4, "", 0, 0, "", "", Collections.singletonList(
+            new Recipe.Step("", "Chop the onions.", Recipe.Format.PLAIN, Collections.<Recipe.Ingredient>emptyList(), 0))));
+        open();
+        cook.openRecipe(new RecipeSource.Summary("1", name, "", 90));
+        settle();
+        // The recipe is open already when KS makes the view, as when the cook goes there from the panel.
+        openView(HEADER_DP);
+        String shown = "Slow-cooked beef goulash with potatoes…";
+        assertEquals(shown, viewContext.header().trail());
+        assertNotNull("the page has the whole name", find(name));
+        assertNull("the window has gone", host.overlays.get(Cook.MAIN));
+
+        // Opened again while it is up, as by its link: KS empties the header, and is told again.
+        int told = viewContext.headers.size();
+        host.viewFactory.onShow(kioskView, Collections.<String>emptyList());
+        settle();
+        assertEquals(told + 1, viewContext.headers.size());
+        assertEquals(shown, viewContext.header().trail());
+        assertTrue(viewContext.header().canGoBack());
+
+        // Turned upright the header loses its only button, which KS would draw over Next step, and gets it back.
+        tap(find(s.startCooking));
+        assertEquals(1, viewContext.header().actions().size());
+        viewContext.turned = KsViewContext.LAYOUT_NARROW;
+        host.viewFactory.onLayoutChanged(kioskView, viewContext);
+        settle();
+        assertTrue(viewContext.header().actions().isEmpty());
+        assertEquals(2, viewContext.header().tabs().size());
+        assertEquals("Cooking", viewContext.header().tabs().get(1).get("label"));
+        assertEquals(Cook.TAB_COOKING, viewContext.header().activeTab());
+        assertEquals(shown, viewContext.header().trail());
+        assertTrue(viewContext.header().canGoBack());
+        viewContext.turned = null;
+        host.viewFactory.onLayoutChanged(kioskView, viewContext);
+        settle();
+        assertEquals(1, viewContext.header().actions().size());
+
+        // KS may take an old view away after the new one has come. Only the one at hand says that the panel has gone.
+        View old = kioskView;
+        openView(HEADER_DP);
+        host.viewFactory.onHide(old);
+        host.viewFactory.onDestroy(old);
+        content.removeView(old);
+        settle();
+        assertEquals("Open", host.entities.get("view"));
+        assertNull(host.overlays.get(Cook.DOCK));
+        assertEquals(shown, viewContext.header().trail());
     }
 
     @Test @Config(qualifiers = "w960dp-h600dp-land-tvdpi")
