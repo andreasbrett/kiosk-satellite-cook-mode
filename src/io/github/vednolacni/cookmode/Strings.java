@@ -186,8 +186,8 @@ final class Strings {
     private static final String[] GERMAN_WORDS = {
         "Heute", "Morgen", "Essensplan", "Für heute ist nichts geplant.", "Rezepte", "Rezepte suchen", "{recent}", "Alle",
         "Mehr laden", "Keine Rezepte gefunden.", "Erneut versuchen", "Lege die Serveradresse und den API-{key} in den Plugin-Einstellungen fest.",
-        "Zutaten", "{prep}", "Warte", "Kochen starten", "Mit Schritt %d fortfahren", "In {app} öffnen",
-        "Dieses Rezept hat keine Schritte.", "Zurück", "Schließen", "Fertig gegen %s", "Nächster Schritt", "Fertigstellen", "Lesen", "Für diesen Schritt",
+        "Zutaten", "{prep}", "Wartezeit", "Kochen starten", "Mit Schritt %d fortfahren", "In {app} öffnen",
+        "Dieses Rezept hat keine Schritte.", "Zurück", "Schließen", "Fertig gegen %s", "Nächster Schritt", "Fertigstellen", "Vorlesen", "Für diesen Schritt",
         "Guten Appetit!", "In {app} als gekocht markieren", "In {app} als gekocht markiert.", "Zurück zum Essensplan", "Kochen beenden",
         "Timer", "Neuer Timer", "Timer", "Stoppen", "Pausieren", "Fortsetzen", "Pausiert", "Abbrechen", "Es können maximal 6 Timer gleichzeitig laufen.", "Zeit abgelaufen", "Kochen",
         "{app} hat den API-{key} abgelehnt. {new key}",
@@ -198,8 +198,8 @@ final class Strings {
         "Diese Adresse führt nicht zur API von {app}. Möglicherweise ist eine Anmeldeseite vorgeschaltet.",
         "Dieses Tablet kann den Server unter diesem Namen nicht finden. Android-Versionen vor 12 können .local-Namen nicht auflösen. Verwende daher die IP-Adresse.",
         "Sichere Verbindung fehlgeschlagen. Möglicherweise vertraut das Tablet dem Zertifikat nicht oder unterstützt die verwendete TLS-Version nicht.",
-        "Platz", "Suchen",
-        "Dieses Rezept ist privat und wurde nicht mit dem Benutzer von {key} geteilt.",
+        "Leerzeichen", "Suchen",
+        "Dieses Rezept ist privat und wurde nicht mit dem Benutzer {key's} geteilt.",
         "{app} beantwortet Anfragen mit diesem API-{key} vorübergehend nicht, da zu viele Anfragen gestellt wurden. Verwende für jedes Tablet einen eigenen {key}.",
         "{app} stellt nur die aktuelle Woche und den aktuellen Monat des Essensplans bereit.",
         "{app} hat den API-{key} abgelehnt. Falls er zuvor funktioniert hat, warte bis zu einer Stunde: Norish 0.25 lehnt einen gültigen {key} nach 500 Anfragen ab, wenn keine einstündige Pause eingelegt wurde. Erstelle andernfalls unter Einstellungen > Benutzer > API-Schlüssel einen neuen.",
@@ -229,7 +229,6 @@ final class Strings {
         words.put("{read only}", mealie ? "Mealie does not let the token's user change this recipe, so it cannot record the meal."
             : "The API {key} can only read, so {app} cannot record this.");
         words.put("{app}", app.title);
-        words.put("{in app}", "in " + app.title);
         words.put("{app's}", app.title + "'s");
         words.put("{key}", norish ? "key" : "token");
         words.put("{key's}", norish ? "key's" : "token's");

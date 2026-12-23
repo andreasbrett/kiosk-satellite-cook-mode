@@ -77,7 +77,7 @@ public final class LanguageTest {
             for (double count : counts) all.append(Units.name(id, count, Amounts.format(count, true), Language.GERMAN)).append('|');
         }
         for (String id : new String[] {"to_taste", "to_serve", "for_garnish", "optional"}) all.append(Units.words(id, Language.GERMAN)).append('|');
-        assert "896654efba34a740e87c9a24bc11368ebaa266e16ccc63f45495aeb12238c0fe".equals(sha256(all.toString())) : sha256(all.toString());
+        assert "4212006dc1c7a09427f4088084b4409806f9dc8b9fe9ee4a9762ca4895363836".equals(sha256(all.toString())) : sha256(all.toString());
 
         assert "Tasse".equals(Units.name("cup", 1, "1", Language.GERMAN)) && "Tassen".equals(Units.name("cup", 2, "2", Language.GERMAN));
         assert "Gläser".equals(Units.name("glass", 2, "2", Language.GERMAN)) && "Zehe".equals(Units.name("clove", 1, "1", Language.GERMAN));

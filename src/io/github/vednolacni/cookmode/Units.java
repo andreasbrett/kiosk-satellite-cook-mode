@@ -63,7 +63,7 @@ final class Units {
         {"head", "head", "heads", "glava", "glavi", "glave", "glav", "glave", "tête", "têtes", "Kopf", "Köpfe"},
         {"leaf", "leaf", "leaves", "list", "lista", "listi", "listov", "lista", "feuille", "feuilles", "Blatt", "Blätter"},
         {"sprig", "sprig", "sprigs", "vejica", "vejici", "vejice", "vejic", "vejice", "brin", "brins", "Zweig", "Zweige"},
-        {"bunch", "bunch", "bunches", "šopek", "šopka", "šopki", "šopkov", "šopka", "bouquet", "bouquets", "Bund", "Bünde"},
+        {"bunch", "bunch", "bunches", "šopek", "šopka", "šopki", "šopkov", "šopka", "bouquet", "bouquets", "Bund", "Bund"},
         {"stalk", "stalk", "stalks", "steblo", "stebli", "stebla", "stebel", "stebla", "branche", "branches", "Stängel", "Stängel"},
         {"ear", "ear", "ears", "storž", "storža", "storži", "storžev", "storža", "épi", "épis", "Kolben", "Kolben"},
         {"serving", "serving", "servings", "porcija", "porciji", "porcije", "porcij", "porcije", "portion", "portions", "Portion", "Portionen"},

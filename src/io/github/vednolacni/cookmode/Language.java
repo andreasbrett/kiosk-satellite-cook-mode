@@ -63,7 +63,7 @@ enum Language {
     int unitForm(double amount, String shown) {
         if (this == SLOVENIAN) return Units.slovenianForm(shown);
         if (this == FRENCH) return amount < 2 && !shown.equals("2") ? 0 : 1;
-        if (this == GERMAN) return amount == 1 || shown.equals("1") ? 0 : 1;
+        if (this == GERMAN) return amount < 1 || shown.equals("1") ? 0 : 1;
         return amount < 1 || shown.equals("1") ? 0 : 1;
     }
 
@@ -77,7 +77,7 @@ enum Language {
         static final String[][] QWERTZ_DE = {
             {"Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"},
             {"A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"},
-            {"Y", "X", "C", "V", "B", "N", "M"},
+            {"Y", "X", "C", "V", "B", "N", "M", "ß"},
         };
 
         // The accented letters French writes, so a search for "crème" or "façon" needs no other keyboard. The eleven keys of
