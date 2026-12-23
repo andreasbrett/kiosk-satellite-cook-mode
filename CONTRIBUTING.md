@@ -25,7 +25,7 @@ Issues, pull requests, code, comments and commit messages are in English, so tha
 
 - the version of Cook Mode and of Kiosk Satellite,
 - the tablet and its Android version,
-- the recipe app and its version: Tandoor, Norish or Mealie,
+- the recipe app and its version: Tandoor, Norish, Mealie or AnyList,
 - what you did, what you expected and what came instead, with a banner's words as they are and a screenshot or a photo for anything about how a page looks,
 - for a step, an amount or a timer that reads wrong, the step's text as the recipe has it. Tests are written from such texts.
 
@@ -84,7 +84,7 @@ The tests in `tests/` are plain Java with `assert` and no framework. Each suite 
 | A language: plurals, units, the keypad, the words | `LanguageTest` |
 | Requests: headers, limits and redirects | `HttpTest` |
 | Timers | `TimersTest` |
-| What a recipe app sends and how it is read | `TandoorTest`, `NorishTest`, `MealieTest`, each against a stand-in server on `127.0.0.1` |
+| What a recipe app sends and how it is read | `TandoorTest`, `NorishTest`, `MealieTest`, `AnyListTest`, each against a stand-in server on `127.0.0.1` |
 | What the plugin does: pages, commands, the saved session | `CookTest` |
 | Settings, commands and triggers | `ManifestTest` |
 | How a page looks and answers a finger | `ViewsTest` in `tests-views/` |
@@ -109,7 +109,7 @@ Cook Mode is under [Apache-2.0](LICENSE), and so is what is sent to it: by openi
 
 Send only what is yours to give.
 
-- **No code from the recipe apps.** Tandoor, Norish and Mealie are under AGPL-based licences, which Apache-2.0 code cannot take from. How their APIs answer may be learned from their docs, from a running server and, where both are silent, from reading their source. Nothing is copied from it: no code, no texts and no translations.
+- **No code from the recipe apps.** Tandoor, Norish and Mealie are under AGPL-based licences, which Apache-2.0 code cannot take from. How their APIs answer may be learned from their docs, from a running server and, where both are silent, from reading their source. Nothing is copied from it: no code, no texts and no translations. AnyList is closed and publishes no API, so the same holds for it and for the community clients that have written its protocol down: what they say about the wire may be learned, and nothing of theirs is copied. A test never holds a real account's data.
 - **Pictures** are your own, or under CC0 or in the public domain, with their source named as in [SOURCES.md](tests-views/src/test/resources/food/SOURCES.md). No photos from recipe sites or from anyone's recipe collection.
 - **Nothing secret and nothing private.** No real token, key, server address or household recipe in code, tests, screenshots or issues. Tests use invented recipes.
 
@@ -129,12 +129,12 @@ Translate as you would say it at the stove, and have someone fluent read it befo
    - `servingsWord()`: the word after a number of servings, for every number, halves included. French says *1½ portion* and *2 portions*. Slovenian has four forms.
    - `unitForm()`: which of a unit's names follows an amount, as an index into your columns in `Units`.
 3. **`Strings.java`**: the words.
-   - A list such as `GERMAN_WORDS`, with the same 76 texts in exactly the order of `ENGLISH_WORDS`. The order is what ties a text to its place on the screen. The last seven are the meal slots: Breakfast, Lunch, Dinner, Snack, Side, Drink, Dessert.
+   - A list such as `GERMAN_WORDS`, with the same 78 texts in exactly the order of `ENGLISH_WORDS`. The order is what ties a text to its place on the screen. The last seven are the meal slots: Breakfast, Lunch, Dinner, Snack, Side, Drink, Dessert.
    - Keep each `%s` and `%d`, and keep them in the order English has them.
-   - Words in braces, such as `{app}`, `{key}` and `{recent}`, are filled in for each recipe app by the language's own method, like `french(app)`. Add braces of your own where grammar asks for them: French has `{the key}`, `{of the key}` and `{this key}`, since *le jeton* and *la clé* take different words around them.
+   - Words in braces, such as `{app}`, `{key}` and `{recent}`, are filled in for each recipe app by the language's own method, like `french(app)`. Add braces of your own where grammar asks for them: French has `{the key}`, `{of the key}` and `{this key}`, since *le jeton* and *la clé* take different words around them. `{setup}` and `{refused}` are whole sentences, since AnyList has an email and a password where the others have an address and a key.
    - That method also gives the `Locale` and two date patterns, the long one for the header and the short one for the days of the meal plan.
    - A recipe app's menus are named as that app shows them in your language. Where it does not speak the language, the English names stay, as in *Settings > User > API keys*.
-   - Three constants, one for each recipe app, and a case in `Strings.of()`.
+   - Four constants, one for each recipe app, and a case in `Strings.of()`.
 4. **`Units.java`**: Norish keeps units as ids, such as `tablespoon`, and the plugin names them. Add your columns to the end of every row of `MEASURES`, one for each form `unitForm()` can ask for, and one column to `WORDS`. Then point `name()` and `words()` at them.
 5. **`kiosk-satellite-plugin.json`**: the language's own name among the options of the `language` setting.
 6. **`LanguageTest`**:

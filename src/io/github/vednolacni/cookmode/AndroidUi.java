@@ -125,12 +125,20 @@ class AndroidUi implements Ui {
                 Parts.guard(() -> ((CookView) shown).theme(theme));
             }
 
+            /** A turned tablet may be narrow now, or no longer, and the header is another then. */
+            @Override public void onLayoutChanged(View shown, KsViewContext kiosk) {
+                headerAgain();
+            }
+
             @Override public void onShow(View shown, List<String> args) {
+                // KS empties its header each time it shows the view, also when the view is on screen already.
+                headerAgain();
                 Parts.guard(() -> actions.viewShown(args));
             }
 
+            /** Only the view at hand counts: KS may take an old one away after the new one has come. */
             @Override public void onHide(View shown) {
-                Parts.guard(actions::viewHidden);
+                if (inView == shown) Parts.guard(actions::viewHidden);
             }
 
             @Override public boolean onBack(View shown) {
@@ -150,13 +158,14 @@ class AndroidUi implements Ui {
             @Override public void onDestroy(View shown) {
                 Parts.guard(() -> {
                     ((CookView) shown).leave();
-                    if (inView == shown) {
+                    boolean atHand = inView == shown;
+                    if (atHand) {
                         inView = null;
                         viewContext = null;
                     }
                     released();
                     // Gone without a word of hiding counts as hidden.
-                    actions.viewHidden();
+                    if (atHand) actions.viewHidden();
                 });
             }
         };
@@ -227,13 +236,35 @@ class AndroidUi implements Ui {
             each.look(warm);
             if (current != null) each.show(current);
         }
-        KsViewHeader next = header;
-        if (viewContext != null && next != null && next != headerSet) {
-            headerSet = next;
-            viewContext.setHeader(next);
-        }
+        showHeader();
         if (dock != null) dock.setKeepScreenOn(keepOn);
         showTimers();
+    }
+
+    /**
+     * KS throws at a header it does not take, and turns the plugin off when that happens while the view is made, timers
+     * and all. The pages can do without a header of their own, so whatever is wrong with it stays here.
+     */
+    private void showHeader() {
+        KsViewHeader next = header;
+        if (viewContext == null || next == null || next == headerSet) return;
+        headerSet = next;
+        Parts.guard(() -> viewContext.setHeader(KsViewContext.LAYOUT_NARROW.equals(viewContext.layoutClass()) ? bare(next) : next));
+    }
+
+    private void headerAgain() {
+        headerSet = null;
+        queue();
+    }
+
+    /**
+     * The header without its button. On a narrow screen KS draws a header's only button over the page, at the bottom right,
+     * which is where Next step and Start cooking are. The page with the steps has a button of its own for the timers.
+     */
+    private static KsViewHeader bare(KsViewHeader header) {
+        KsViewHeader copy = KsViewHeader.create().trail(header.trail()).canGoBack(header.canGoBack()).activeTab(header.activeTab()).clearTabs().clearActions();
+        for (Map<String, Object> tab : header.tabs()) copy.addTab((String) tab.get("id"), (String) tab.get("label"), (String) tab.get("icon"));
+        return copy;
     }
 
     private void tick() {

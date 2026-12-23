@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.function.LongSupplier;
 
 /**
- * A recipe app the plugin can cook from: Tandoor, Norish and Mealie. KitchenOwl and Grocy fit the same shape: see
+ * A recipe app the plugin can cook from: Tandoor, Norish, Mealie and AnyList. KitchenOwl and Grocy fit the same shape: see
  * docs/DESIGN.md for how each maps. Every method blocks on the network, so the plugin calls them only on its own
  * network thread, and each throws SourceException with a message fit for the user.
  */
@@ -144,6 +144,7 @@ interface RecipeSource {
     static RecipeSource of(Settings settings, LongSupplier steadyMillis) {
         if (settings.app == Settings.App.NORISH) return new NorishSource(settings.serverUrl, settings.apiToken, new Http(), steadyMillis);
         if (settings.app == Settings.App.MEALIE) return new MealieSource(settings.serverUrl, settings.apiToken, new Http());
+        if (settings.app == Settings.App.ANYLIST) return new AnyListSource(settings.serverUrl, settings.account, settings.password, new Http(), steadyMillis);
         return new TandoorSource(settings.serverUrl, settings.apiToken, new Http());
     }
 

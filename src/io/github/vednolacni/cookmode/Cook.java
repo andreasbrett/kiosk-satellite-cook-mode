@@ -40,15 +40,21 @@ final class Cook implements Ui.Actions {
     static final String VIEW = "view";
     /** The kiosk view's key in the manifest: ks://view/cook-mode/cook. */
     static final String VIEW_KEY = "cook";
+    /** The same view as KS lists it and opens it: the plugin's id and the key. */
+    static final String VIEW_ID = "cook-mode/" + VIEW_KEY;
     static final String TAB_TODAY = "today";
     static final String TAB_COOKING = "cooking";
     static final String ACTION_TIMERS = "timers";
+    /** The longest text KS takes beside the view's name in its header. It throws at a longer one. */
+    static final int TRAIL_MOST = 40;
     static final String CLOSED = "Closed";
     static final String OPEN = "Open";
     /** Keeps today's meals fresh, also for Home Assistant, and moves the plan past midnight. */
     static final long PLAN_REFRESH_MS = 30 * 60_000L;
     /** Opening the panel reads the plan again when what it has is older than this. */
     static final long PLAN_STALE_MS = 5 * 60_000L;
+    /** How long KS has to bring the kiosk view when the panel is to open. After that the window opens instead. */
+    static final long OPEN_WAIT_MS = 5_000L;
     /** A gesture or a clap can fire twice. The same command counts at most this often. */
     static final long COMMAND_GAP_MS = 700L;
     /** How long after the last change the state is saved for a restart. A held plus must not write with every step. */
@@ -86,6 +92,12 @@ final class Cook implements Ui.Actions {
     static final int CARDS_TRIES = 3;
     private static final Map<String, Object> NONE = Collections.emptyMap();
     private static final Model.Step NO_STEP = new Model.Step(0, "", Collections.<StepText.Run>emptyList(), null, Collections.<Recipe.Ingredient>emptyList(), Collections.<String>emptyList(), "");
+
+    /**
+     * What the panel waits for on its way up: KS to say where the kiosk view is, or the view itself. Closed before it
+     * came, the view is unwanted.
+     */
+    private enum Opening { NONE, ASKING, COMING, UNWANTED }
 
     /** What raised the banner, which is what may clear it. */
     private enum Trouble { PLAN, LIST, RECIPE, LOG, TIMERS }
@@ -136,6 +148,7 @@ final class Cook implements Ui.Actions {
     private final Runnable resumeTask = this::resumeAgain;
     private final Runnable speechTask = this::speechAgain;
     private final Runnable cardsTask = this::cardsDue;
+    private final Runnable openTask = this::openLate;
 
     private PluginHost host;
     private Settings settings;
@@ -147,6 +160,9 @@ final class Cook implements Ui.Actions {
     private boolean viewAvailable;
     /** The kiosk view is on screen, in Compass or over what was there. */
     private boolean viewShown;
+    private Opening opening = Opening.NONE;
+    /** Counts the openings KS is asked about, so that a late answer to an earlier one is dropped. */
+    private int openings;
     /** What the kiosk view's header last showed, so that only a change goes to KS. */
     private String headerShown = "";
     private boolean dockShown;
@@ -507,6 +523,7 @@ final class Cook implements Ui.Actions {
         ui.cancel(resumeTask);
         ui.cancel(speechTask);
         ui.cancel(cardsTask);
+        ui.cancel(openTask);
         awake.stop();
         if (source != null) source.cancel();
         if (probe != null) probe.cancel();
@@ -516,6 +533,7 @@ final class Cook implements Ui.Actions {
         source = null;
         shown = false;
         viewShown = false;
+        opening = Opening.NONE;
         dockShown = false;
         timers.clear();
     }
@@ -603,36 +621,136 @@ final class Cook implements Ui.Actions {
 
     // Opening and closing.
 
-    /** The panel is on screen, in its own window or in the kiosk view. */
+    /** The panel is on screen, in its own window or in the kiosk view, or on its way there. */
     private boolean onScreen() {
-        return shown || viewShown;
+        return shown || viewShown || onItsWay();
+    }
+
+    /** The panel is to open, and KS has not brought it yet. */
+    private boolean onItsWay() {
+        return opening == Opening.ASKING || opening == Opening.COMING;
     }
 
     /**
-     * The window opens, unless the panel is on screen already. In the kiosk view a command then acts there, so the window
-     * does not come up under it, as it would under any of the kiosk's own views.
+     * The panel opens, unless it is on screen already, and then a command acts where it is. With a place in Compass it is
+     * the kiosk view that comes, since the window belongs to the dashboard and opens under the kiosk's own screens. Only
+     * KS knows whether the view has a place the active user may go to, and it says nothing when that changes, so it is
+     * asked each time. Until the panel is there it counts as on screen: what a link or a command does next is done at
+     * once, and another command waits for the same panel. False when KS would not open anything.
      */
-    private void open() {
+    private boolean open() {
         if (onScreen()) {
             // It may be up under a screensaver, where nobody can see it.
             awake.reveal();
         } else {
             lastTouch = clock.millis();
             idleExpired = false;
-            guardCommand("stopScreensaver");
-            render();
-            // First, because KS can refuse it, and then the card stays and the next try can still open.
-            host.showOverlay(MAIN, OverlaySpec.fullScreen().enter(OverlaySpec.FADE).exit(OverlaySpec.FADE).transitionDuration(150), ui.main(this));
-            shown = true;
-            cameUp();
+            // Closed a moment ago and wanted again: the view KS was bringing then is the one that comes.
+            if (opening == Opening.UNWANTED) opening = Opening.COMING;
+            else if (viewAvailable) askWhere();
+            else openWindow();
+            if (onScreen()) cameUp();
         }
         updateAwake();
         publishState();
+        return onScreen();
     }
 
-    /** The panel came on screen, in either place. */
-    private void cameUp() {
+    private void askWhere() {
+        opening = Opening.ASKING;
+        int asked = ++openings;
+        ui.post(openTask, OPEN_WAIT_MS);
+        try {
+            host.executeCommand("getPluginViews", NONE, (ok, data, error) -> where(asked, ok && inCompass(data)));
+        } catch (RuntimeException refused) {
+            // KS takes only so many commands at a time, and the panel does not wait for them.
+            openWindow();
+        }
+    }
+
+    /** Whether KS lists the kiosk view with a place in Compass. A release before 2026.12.30 does not say. */
+    private static boolean inCompass(Object views) {
+        for (Object each : Json.list(views)) {
+            Map<String, Object> view = Json.object(each);
+            if (VIEW_ID.equals(view.get("id"))) return Boolean.TRUE.equals(view.get("inCompass"));
+        }
+        return false;
+    }
+
+    /** KS has said where the kiosk view is. An answer that comes after the panel was closed again, or opened, is nothing new. */
+    private synchronized void where(int asked, boolean inCompass) {
+        if (host == null || asked != openings || opening != Opening.ASKING) return;
+        try {
+            if (inCompass) bringView();
+            else openWindow();
+        } catch (RuntimeException sessionEnded) {
+            // KS revokes the host before stop, and this may be its last answer.
+        }
+    }
+
+    /** KS slides Compass to the kiosk view, and ends a screensaver on its own. What a link asks for is done here, so nothing goes along. */
+    private void bringView() {
+        opening = Opening.COMING;
+        int asked = openings;
+        try {
+            host.executeCommand("openPluginView", Collections.<String, Object>singletonMap("id", VIEW_ID), (ok, data, error) -> comes(asked, ok));
+        } catch (RuntimeException refused) {
+            openWindow();
+        }
+    }
+
+    /** KS brings the kiosk view, or it does not, as in Lockdown Mode. It says yes before the view is there. */
+    private synchronized void comes(int asked, boolean yes) {
+        if (host == null || asked != openings) return;
+        try {
+            if (opening == Opening.COMING) {
+                if (yes) hideDockNow();
+                else openWindow();
+            } else if (opening == Opening.UNWANTED && !yes) {
+                arrived();
+            }
+        } catch (RuntimeException sessionEnded) {
+            // As above.
+        }
+    }
+
+    /** Runs on the main thread when the kiosk view has had its time. One that comes later still takes the window's place. */
+    private void openLate() {
+        synchronized (this) {
+            if (host == null) return;
+            try {
+                if (onItsWay()) openWindow();
+                else arrived();
+            } catch (RuntimeException sessionEnded) {
+                // As above.
+            }
+        }
+    }
+
+    /** Nothing is on its way any more. */
+    private void arrived() {
+        opening = Opening.NONE;
+        ui.cancel(openTask);
+    }
+
+    private void openWindow() {
+        arrived();
+        guardCommand("stopScreensaver");
+        render();
+        try {
+            host.showOverlay(MAIN, OverlaySpec.fullScreen().enter(OverlaySpec.FADE).exit(OverlaySpec.FADE).transitionDuration(150), ui.main(this));
+        } catch (RuntimeException refused) {
+            // KS limits how often overlays show. The dock stays, and the next try can still open.
+            left();
+            reportFailure(refused);
+            return;
+        }
+        shown = true;
         hideDockNow();
+    }
+
+    /** The panel comes on screen, in either place, with what it has, and reads what is missing or old. */
+    private void cameUp() {
         // A read already on its way is waited for, not started over.
         if (!planLoading && (planReadAt < 0 || clock.millis() - planReadAt > PLAN_STALE_MS)) loadPlan();
         if (recipesPage == 0 && !recipesLoading) loadRecipes(1);
@@ -647,8 +765,7 @@ final class Cook implements Ui.Actions {
      * the panel just opens.
      */
     private void openLink(List<String> arguments) {
-        open();
-        follow(arguments);
+        if (open()) follow(arguments);
     }
 
     /** Where a link leads once the panel is up: the same for openCookMode's link and for the kiosk view's. */
@@ -726,9 +843,9 @@ final class Cook implements Ui.Actions {
         return false;
     }
 
-    /** Under a screensaver the view cannot be seen, so toggling shows it rather than closing what nobody sees. */
+    /** Under a screensaver, or on its way, the panel cannot be seen, so toggling shows it rather than closing what nobody sees. */
     private void toggleView() {
-        if (onScreen() && !awake.covered()) close();
+        if (onScreen() && !onItsWay() && !awake.covered()) close();
         else open();
     }
 
@@ -767,7 +884,8 @@ final class Cook implements Ui.Actions {
         boolean want = !onScreen() && (timers.any() || cooking || resume != null);
         ui.renderDock(cooking && recipe != null ? recipe.name + cookingProgress() : resume != null ? recipeName : "", strings);
         if (want && !dockShown) showDock(OverlaySpec.SLIDE);
-        else if (!want && dockShown) hideDockNow();
+        // On its way the panel can still be refused, so the dock stays until something is sure to open.
+        else if (!want && dockShown && !onItsWay()) hideDockNow();
     }
 
     private void showDock(String enter) {
@@ -1013,19 +1131,25 @@ final class Cook implements Ui.Actions {
         if (shown) host.hideOverlay(MAIN);
         // KS says when the view has gone, and in Compass's center it stays.
         if (viewShown) ui.closeView();
+        // One that KS is bringing goes when it is here.
+        if (opening == Opening.COMING) opening = Opening.UNWANTED;
+        else if (opening == Opening.ASKING) arrived();
         closed();
     }
 
     // The kiosk view.
 
     /**
-     * The kiosk view came on screen: by a swipe in Compass, its Quick Controls tile, a gesture or its link. The window
-     * goes, since KS draws its own views over it, and one panel on screen is enough. ks://view/cook-mode/cook/cooking and
-     * .../meal/ID lead where openCookMode's links do.
+     * The kiosk view came on screen: by a swipe in Compass, its Quick Controls tile, a gesture or its link, or because
+     * open() asked for it. The window goes, since KS draws its own views over it, and one panel on screen is enough.
+     * ks://view/cook-mode/cook/cooking and .../meal/ID lead where openCookMode's links do.
      */
     @Override public synchronized void viewShown(List<String> args) {
         if (host == null) return;
         boolean was = onScreen();
+        // A link to a page is the cook's own, and not the view that was taken back a moment ago.
+        boolean unwanted = opening == Opening.UNWANTED && (args == null || args.isEmpty());
+        arrived();
         viewShown = true;
         lastTouch = clock.millis();
         idleExpired = false;
@@ -1033,10 +1157,12 @@ final class Cook implements Ui.Actions {
             host.hideOverlay(MAIN);
             shown = false;
         }
+        hideDockNow();
         if (!was) cameUp();
         follow(args == null ? Collections.<String>emptyList() : args);
         updateAwake();
         publishState();
+        if (unwanted) close();
     }
 
     @Override public synchronized void viewHidden() {
@@ -1545,9 +1671,9 @@ final class Cook implements Ui.Actions {
         return false;
     }
 
-    /** nextStep and previousStep. With the view closed or under a screensaver the first one only brings it back, so nothing moves unseen. */
+    /** nextStep and previousStep. With the panel closed, on its way or under a screensaver they only bring it back, so nothing moves unseen. */
     private void stepCommand(boolean forward) {
-        if (!onScreen() || awake.covered()) {
+        if (!onScreen() || onItsWay() || awake.covered()) {
             open();
             return;
         }
@@ -1568,7 +1694,7 @@ final class Cook implements Ui.Actions {
         LocalDate today = LocalDate.now(clock);
         // Also a plan read just before midnight that ends before today, as with one day of plan.
         boolean old = planReadAt < 0 || clock.millis() - planReadAt > PLAN_STALE_MS || planTo == null || planTo.isBefore(today);
-        open();
+        if (!open()) return;
         if (old && source != null) {
             // Opening the panel reads the plan when it was closed. When it was up already, this does. A read on its way is
             // waited for, unless it was asked before midnight for days that end before today.
@@ -2135,8 +2261,9 @@ final class Cook implements Ui.Actions {
         page = Model.Page.HOME;
         clearBanner();
         if (wasLink) guardCommand("hideOverlayPage");
-        // The window closes. The kiosk view stays where the cook put it, on its first page.
-        if (shown) close();
+        // The window closes, and what is still on its way is not wanted any more. The kiosk view stays where the cook put it,
+        // on its first page.
+        if (shown || onItsWay()) close();
         else updateDock();
         updateAwake();
         changed();
@@ -2219,7 +2346,7 @@ final class Cook implements Ui.Actions {
     private void header() {
         if (!viewAvailable) return;
         boolean session = (cooking && recipe != null) || resume != null;
-        String trail = page == Model.Page.HOME ? "" : recipe != null ? recipe.name : recipeName;
+        String trail = page == Model.Page.HOME ? "" : CardData.clip(recipe != null ? recipe.name : recipeName, TRAIL_MOST);
         String today = settings.showPlan ? strings.today : strings.recipes;
         String active = page == Model.Page.HOME ? TAB_TODAY : TAB_COOKING;
         String key = trail + '\n' + (page != Model.Page.HOME) + '\n' + (session ? today + '\n' + strings.cooking + '\n' + active : "") + '\n' + strings.timers;

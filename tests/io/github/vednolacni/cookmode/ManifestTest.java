@@ -112,6 +112,9 @@ public final class ManifestTest {
         String key = Json.text(view.get("key"));
         assert VIEW_ID.matcher(key).matches() && key.equals(Cook.VIEW_KEY) : key;
         assert found(cook, "registerView\\((\\w+),").equals(Collections.singleton("VIEW_KEY"));
+        // The panel looks for this view in KS's list and has KS bring it, for which KS wants a capability each.
+        assert (Json.text(manifest.get("id")) + "/" + key).equals(Cook.VIEW_ID) : Cook.VIEW_ID;
+        assert Json.list(manifest.get("capabilities")).containsAll(Arrays.asList("host.read", "host.control"));
         String title = Json.text(view.get("title"));
         assert !title.isEmpty() && title.length() <= 40 && title.equals(manifest.get("name")) : title;
         assert ICON.matcher(Json.text(view.get("icon"))).matches();
@@ -125,7 +128,8 @@ public final class ManifestTest {
         String id = Json.text(action.get("id"));
         assert VIEW_ID.matcher(id).matches() && id.equals(Cook.ACTION_TIMERS) && androidUi.contains("Cook.ACTION_TIMERS.equals(actionId)") : id;
         assert Json.text(action.get("label")).length() <= 32 && ICON.matcher(Json.text(action.get("icon"))).matches();
-        // Not primary, which would make it a floating button over the steps on a narrow screen.
+        // Not primary, which would stand out. On a narrow screen KS makes a floating button of an only action all the same,
+        // so there the view's header has none, which the views tests check.
         assert !Boolean.TRUE.equals(action.get("primary"));
         for (String tab : Arrays.asList(Cook.TAB_TODAY, Cook.TAB_COOKING)) assert VIEW_ID.matcher(tab).matches() : tab;
         for (Strings strings : Arrays.asList(Strings.ENGLISH, Strings.SLOVENIAN, Strings.FRENCH)) {

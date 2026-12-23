@@ -23,6 +23,7 @@ body:
         - Tandoor
         - Norish
         - Mealie
+        - AnyList
         - Another one
   - type: checkboxes
     id: help

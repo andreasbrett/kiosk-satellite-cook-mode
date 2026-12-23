@@ -203,6 +203,14 @@ public final class LanguageTest {
         assert "Norish a refusé la clé d’API. Créez-en une nouvelle sous Settings > User > API keys.".equals(Strings.of("Français", Settings.App.NORISH).problemAuth);
         assert "Mealie a refusé le jeton d’API. Créez-en un nouveau sous votre profil > API Tokens.".equals(Strings.of("Français", Settings.App.MEALIE).problemAuth);
         assert "Ouvrir dans Mealie".equals(Strings.of("Français", Settings.App.MEALIE).openInApp);
+        // AnyList has an email and a password where the others have an address and a key.
+        assert "Set the AnyList email and password in the plugin settings.".equals(Strings.of("English", Settings.App.ANYLIST).notConfigured);
+        assert "V nastavitvah vtičnika vpiši e-naslov in geslo za AnyList.".equals(Strings.of("Slovenščina", Settings.App.ANYLIST).notConfigured);
+        assert "Saisissez l’adresse e-mail et le mot de passe d’AnyList dans les réglages du plugin.".equals(Strings.of("Français", Settings.App.ANYLIST).notConfigured);
+        assert "Lege die AnyList-E-Mail-Adresse und das Passwort in den Plugin-Einstellungen fest.".equals(Strings.of("Deutsch", Settings.App.ANYLIST).notConfigured);
+        assert "AnyList je zavrnil e-naslov ali geslo. Preveri oba v nastavitvah vtičnika, pod Recipe server.".equals(Strings.of("Slovenščina", Settings.App.ANYLIST).problemAuth);
+        assert "AnyList a refusé l’adresse e-mail ou le mot de passe. Vérifiez-les dans les réglages du plugin, sous Recipe server.".equals(Strings.of("Français", Settings.App.ANYLIST).problemAuth);
+        assert "Les plus récentes".equals(Strings.of("Français", Settings.App.ANYLIST).recent);
         assert "Dîner".equals(Strings.of("Français", Settings.App.NORISH).slot("Dinner")) && "Dîner".equals(Strings.of("Français", Settings.App.MEALIE).slot("dinner")) && "Dinner".equals(Strings.FRENCH.slot("Dinner"));
         assert "Mercredi 28 octobre".equals(Strings.FRENCH.date(java.time.LocalDate.of(2026, 10, 28)));
         assert "Aujourd’hui".equals(Strings.FRENCH.day(java.time.LocalDate.of(2026, 10, 28), java.time.LocalDate.of(2026, 10, 28)));
